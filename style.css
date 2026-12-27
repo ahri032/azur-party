@@ -1248,7 +1248,7 @@ label.filter-label { display: block; }
 .sim-slot button { min-width: var(--control); padding: 0; border-color: transparent; }
 .sim-slot button:disabled { color: var(--line-strong); opacity: .5; cursor: default; }
 .sim-slot label { display: grid; gap: var(--space-1); font-size: var(--fs-sm); margin-bottom: var(--space-2); min-width: 0; }
-.sim-slot select { width: 100%; min-width: 0; }
+:is(.sim-slot, .sim-fields) select { width: 100%; min-width: 0; }
 .sim-tl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .sim-tl :is(th, td) { padding: var(--space-2) var(--space-1); border-bottom: 1px solid var(--line); text-align: start; }
 .sim-tl .num { text-align: end; }
