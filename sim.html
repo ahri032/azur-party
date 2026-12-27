@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161618">
+  <script src="theme.js"></script>
+  <title>직접 계산 · 아주프 파티 도우미</title>
+  <meta name="description" content="아주르 프로밀리아 적 방어력과 전투 시간, 행동 순서를 바꿔 파티 화력을 다시 계산합니다.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="직접 계산 · 아주프 파티 도우미">
+  <meta property="og:description" content="아주르 프로밀리아 적 방어력과 전투 시간, 행동 순서를 바꿔 파티 화력을 다시 계산합니다.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="index.html">아주프 파티 도우미</a>
+      <nav class="sidenav" aria-label="메뉴">
+        <a class="nav-item" href="builder.html">파티 빌더</a>
+        <a class="nav-item" href="dps.html">DPS 계산기</a>
+        <a class="nav-item" href="how.html">계산 방법</a>
+      </nav>
+      <select id="theme" class="theme-select" aria-label="화면 테마">
+        <option value="system">테마: 시스템</option>
+        <option value="light">테마: 라이트</option>
+        <option value="dark">테마: 다크</option>
+      </select>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main" class="content sim-page" tabindex="-1">
+      <noscript><p class="error">이 화면은 JavaScript로 데이터를 불러와요. 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+      <h1>직접 계산</h1>
+      <p class="sub page-lead">딜러별 상위 파티의 적 방어력, 전투 시간, 조율, 장비, 행동 순서를 바꿔 바로 다시 계산해요. <a href="dps.html">DPS 계산기로 돌아가기</a></p>
+      <p class="hint">2026-12-27 최종 순위와 같은 계산식이에요. 파티 빌더의 순위는 아직 이전 계산이라 값을 서로 견주지 마세요. 일부 스킬 값과 시간은 추정이에요.</p>
+      <p id="loading" class="muted loading" role="status">불러오는 중…</p>
+      <p id="load-error" class="panel error" role="alert" hidden>계산 자료를 불러오지 못했어요. 새로고침해 보세요.</p>
+      <p id="live" class="vh" role="status"></p>
+      <div id="sim" class="sim" hidden>
+        <div class="sim-in">
+          <section class="panel" aria-labelledby="h-party">
+            <h2 id="h-party">파티</h2>
+            <div class="sim-fields">
+              <label>메인 딜러 <select id="dealer"></select></label>
+              <label class="wide">파티와 성결기 조건 <select id="party"></select></label>
+            </div>
+            <div id="members" class="d-mems"></div>
+          </section>
+          <form id="settings" class="panel" aria-labelledby="h-foe" novalidate>
+            <h2 id="h-foe">적과 전투 시간</h2>
+            <div class="sim-fields">
+              <label>적 레벨 <input id="foe-level" type="number" inputmode="numeric" min="1" max="200" step="1" value="85" required></label>
+              <label>방어력 <input id="foe-defense" type="number" inputmode="numeric" min="0" max="100000" step="1"></label>
+              <label>저항 (%) <input id="foe-resistance" type="number" inputmode="decimal" min="0" max="100" step="any" value="10" required></label>
+              <label>전투 시간 <select id="time-mode"><option value="long">오래 싸울 때 평균</option><option value="timed">시간 정하기</option></select></label>
+            </div>
+            <div id="time-box" class="sim-fields" hidden>
+              <label>초 <input id="seconds" type="number" inputmode="numeric" min="5" max="600" step="any" value="60" required></label>
+              <label id="full-row" class="check"><input id="start-full" type="checkbox" checked> 성결기 에너지를 가득 채우고 시작</label>
+            </div>
+            <p id="form-error" class="hint error-text" role="alert" hidden>빨간 칸의 숫자를 확인해 주세요. 레벨 1~200, 방어력 0 이상, 저항 0~100%, 시간 5~600초예요.</p>
+            <p class="hint">방어력을 비우면 적 레벨로 계산해요. 아군 레벨은 80으로 고정이에요. 자세 게이지는 크리샤 값을 그대로 써요.</p>
+            <button type="button" id="foe-reset">처음 값으로</button>
+          </form>
+          <section class="panel" aria-labelledby="h-build">
+            <h2 id="h-build">조율과 장비</h2>
+            <div id="builds" class="sim-orders"></div>
+            <div class="row"><button type="button" id="gear-search" class="primary">가장 높은 장비 조합 찾기</button><button type="button" id="build-reset">조율과 장비 빼기</button></div>
+            <p id="gear-note" class="hint" role="status"></p>
+            <p class="hint">장비는 강화 +0, 초월 0성 기준이고 세트마다 속성이 맞는 장비를 자동으로 골라요. 한 세트는 한 명만 낄 수 있어요. 조율의 공격력 고정값과 재사용 대기 감소, 에너지 회복은 빠져 있어서 실제보다 낮게 나올 수 있어요.</p>
+            <details id="gear-detail" class="fold"><summary>고른 장비와 빠진 효과</summary><div id="gear-body"></div></details>
+            <details id="cons-detail" class="fold"><summary>조율 단계마다 달라지는 화력</summary><div id="cons-body"></div></details>
+          </section>
+          <section class="panel" aria-labelledby="h-order">
+            <h2 id="h-order">행동 순서</h2>
+            <p class="hint">3번, 2번, 1번 차례로 나와서 아래 순서대로 행동해요.</p>
+            <div id="orders" class="sim-orders"></div>
+            <label class="check"><input id="fill" type="checkbox"> 재사용 대기 중이면 준비된 다른 스킬부터 쓰기</label>
+            <div class="row"><button type="button" id="search" class="primary">가장 높은 순서 찾기</button><button type="button" id="order-reset">처음 순서로</button></div>
+            <p id="search-note" class="hint" role="status"></p>
+          </section>
+        </div>
+        <section id="result" class="panel sim-out" aria-label="계산 결과"></section>
+      </div>
+      <footer id="credits" class="credits"></footer>
+    </main>
+  </div>
+  <script type="module" src="sim.js"></script>
+</body>
+</html>

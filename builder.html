@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161618">
+  <script src="theme.js"></script>
+  <title>파티 빌더 · 아주프 파티 도우미</title>
+  <meta name="description" content="아주르 프로밀리아 파티 빌더. 메인 딜러를 고르면 각인을 채우는 동료·키보와 장비를 근거와 함께 추천합니다.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="파티 빌더 · 아주프 파티 도우미">
+  <meta property="og:description" content="아주르 프로밀리아 파티 빌더. 메인 딜러를 고르면 각인을 채우는 동료·키보와 장비를 근거와 함께 추천합니다.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="builder-page">
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="index.html">아주프 파티 도우미</a>
+      <nav class="sidenav" aria-label="메뉴">
+        <a class="nav-item" href="builder.html" aria-current="page">파티 빌더</a>
+        <a class="nav-item" href="dps.html">DPS 계산기</a>
+        <a class="nav-item" href="how.html">계산 방법</a>
+      </nav>
+      <select id="theme" class="theme-select" aria-label="화면 테마">
+        <option value="system">테마: 시스템</option>
+        <option value="light">테마: 라이트</option>
+        <option value="dark">테마: 다크</option>
+      </select>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main" class="content" tabindex="-1">
+      <noscript><p class="error">이 화면은 JavaScript로 데이터를 불러와요. 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+      <h1>파티 빌더</h1>
+      <p id="meta" class="meta"></p>
+      <p id="status" class="vh" role="status"></p>
+      <ol id="steps" class="steps" aria-label="진행 단계"></ol>
+      <p id="owned-note" class="note-bar" hidden><span>지금은 캐릭터·키보를 모두 가진 것으로 계산해요.
+        <button id="owned-note-edit" type="button" class="link-btn">내 캐릭터 고르기</button></span>
+        <button id="owned-note-close" type="button" class="icon-btn" aria-label="안내 닫기">✕</button></p>
+      <div id="guest-bar" class="note-bar" hidden><span><b>공유받은 보유 목록으로 보는 중이에요.</b> <span id="guest-count"></span> 내 목록은 그대로 있어요.
+        <button id="guest-save" type="button" class="link-btn">내 목록으로 저장</button> <button id="guest-exit" type="button" class="link-btn">내 목록으로 돌아가기</button></span></div>
+      <div class="tools">
+      <details id="saved-box" class="fold saved-box" hidden>
+        <summary id="saved-title">저장한 파티</summary>
+        <ul id="saved-list" class="saved-list"></ul>
+      </details>
+      <details id="foe-box" class="fold foe-box">
+        <summary id="foe-title">적 속성 상성</summary>
+        <div id="foe-chips" class="chips" role="group" aria-label="적 속성, 두 개까지"></div>
+        <p class="hint">적의 속성을 두 개까지 고르면 캐릭터·키보 속성마다 피해 배율을 보여 줘요. 화력 비교값과 추천 순서는 바뀌지 않아요. 한 캐릭터가 속성별로 피해를 얼마나 주는지는 아직 나눠 계산하지 않았어요.</p>
+      </details>
+      </div>
+      <p id="saved-undo" class="note-bar" hidden><span><span id="saved-undo-msg"></span> <button id="saved-undo-btn" type="button" class="link-btn">되돌리기</button></span></p>
+      <div id="builder" class="builder">
+        <section id="board" class="board" aria-labelledby="board-title" hidden>
+          <h2 id="board-title" tabindex="-1">누구를 메인 딜러로 쓸까요?</h2>
+          <p class="row board-jump"><button type="button" class="link-btn" data-jump="free">무료 캐릭터로 시작</button> <button type="button" class="link-btn" data-jump="multi">여러 파티 짜기</button></p>
+          <div id="grown" class="grown"></div>
+          <p id="board-hint" class="hint">타일 아래는 그 딜러가 성결기 전에 필요한 각인이에요. 흐린 타일은 미보유예요.<br>「보유」는 소모 없이 가지고 있어야 하는 각인 수, 숫자만 있으면 소모하는 각인 수예요. ≤는 최대 개수예요.</p>
+          <div class="board-filters">
+            <div id="b-el" class="chips" role="group" aria-label="딜러 속성 필터"></div>
+            <div id="b-cls" class="chips" role="group" aria-label="딜러 직업 필터"></div>
+          </div>
+          <div id="board-tiles" class="board-tiles"></div>
+          <details id="multi" class="fold free">
+            <summary>여러 파티 겹치지 않게 짜기</summary>
+            <p class="hint">파티마다 쓸 메인 딜러를 2~3명 고르세요. 같은 캐릭터가 두 파티에 들어가지 않게 짜요.</p>
+            <div id="multi-dealers" class="chips" role="group" aria-label="파티마다 쓸 메인 딜러, 세 명까지"></div>
+            <label class="check-row"><input id="multi-kibo" type="checkbox"> 같은 키보 겹쳐 쓰기 <span class="small muted">겹치는 키보는 파티 수만큼 따로 키워야 해요</span></label>
+            <div class="row"><button id="multi-go" type="button" class="primary">파티 짜기</button> <span id="multi-msg" class="small muted" role="status"></span></div>
+            <div id="multi-body"></div>
+          </details>
+          <details id="free" class="fold free">
+            <summary>무료 캐릭터로 시작하기 <span class="small muted">기본 지급·이벤트</span></summary>
+            <div id="free-body"></div>
+          </details>
+        </section>
+        <section id="team-sec" class="panel team-sec" aria-labelledby="team-title">
+          <h2 id="team-title" tabindex="-1">편성</h2>
+          <div id="team" class="team"></div>
+          <p id="team-hint" class="hint team-hint" hidden>빈 동료 칸은 추천 카드로 채울 수 있어요.</p>
+          <p id="team-cmp" class="cmp-line" hidden></p>
+          <p id="team-swap-row" class="swap-row" hidden><button id="team-swap" type="button" aria-describedby="team-swap-note">2번·3번 자리 바꾸기</button> <span id="team-swap-note" class="small muted"></span> <button id="gear-base" type="button" class="link-btn" hidden>비교 기준으로 고정</button></p>
+          <div class="analysis-row">
+            <p id="analysis" class="analysis"></p>
+            <div class="seg" role="radiogroup" aria-label="전투 목적">
+              <label><input type="radio" name="purpose" value="boss" checked> 보스전</label>
+              <label><input type="radio" name="purpose" value="field"> 필드</label>
+            </div>
+          </div>
+        </section>
+
+        <aside class="panel picker" aria-labelledby="picker-title">
+          <h2 id="picker-title">보유 캐릭터·키보 관리</h2>
+          <div class="picker-head">
+            <div class="tabs" role="tablist" aria-label="고르기 종류">
+              <button type="button" role="tab" id="tab-char" aria-selected="true" aria-controls="pane-char">캐릭터</button>
+              <button type="button" role="tab" id="tab-kibo" aria-selected="false" aria-controls="pane-kibo">키보</button>
+            </div>
+            <span id="owned-count" class="small muted"></span>
+          </div>
+          <p id="gear-picker-hint" class="hint" hidden>편성을 수정하려면 「파티 바꾸기」를 누르세요.</p>
+          <div id="pane-char" class="pane" role="tabpanel" aria-labelledby="tab-char">
+            <input id="char-search" name="char-search" type="search" placeholder="예: 아비…" aria-label="캐릭터 이름 검색" autocomplete="off" spellcheck="false">
+            <details class="pick-filters">
+              <summary id="char-filter-summary">캐릭터 필터</summary>
+              <p class="filter-label">속성</p>
+              <div id="f-el" class="chips" role="group" aria-label="속성 필터"></div>
+              <p class="filter-label">직업</p>
+              <div id="f-cls" class="chips" role="group" aria-label="직업 필터"></div>
+            </details>
+            <div class="row">
+              <button id="edit-owned" type="button">내 캐릭터 고르기</button>
+              <button id="all-chars" type="button" hidden>캐릭터 전체 선택</button>
+              <button id="none-chars" type="button" hidden>캐릭터 전체 해제</button>
+            </div>
+            <p id="pick-hint" class="hint"></p>
+            <div class="tile-window"><div id="char-tiles" class="tiles"><p class="muted loading">불러오는 중…</p></div></div>
+            <details class="fold const-box">
+              <summary>조율 설정 <span class="small muted">기본 0조율</span></summary>
+              <p class="hint">고른 단계까지의 조율 효과가 추천 판정에 들어가요. DPS 순위는 모든 캐릭터 0조율 기준이에요. 낙경·미나모토 치요와 애니스·루루카 1조율은 아직 자료가 없거나 확인 중이에요.</p>
+              <div id="const-list" class="const-list"></div>
+            </details>
+          </div>
+          <div id="pane-kibo" class="pane" role="tabpanel" aria-labelledby="tab-kibo" hidden>
+            <input id="kibo-search" name="kibo-search" type="search" placeholder="예: 싹이닭, 12A…" aria-label="키보 이름·도감 키 검색" autocomplete="off" spellcheck="false">
+            <details class="pick-filters">
+              <summary id="kibo-filter-summary">키보 필터</summary>
+              <label class="filter-label" for="kibo-effect">효과</label>
+              <select id="kibo-effect" name="kibo-effect"></select>
+              <p class="filter-label">속성</p>
+              <div id="f-kel" class="chips" role="group" aria-label="키보 속성 필터"></div>
+            </details>
+            <div class="row"><button id="all-kibo" type="button">키보 전체 선택</button><button id="none-kibo" type="button">키보 전체 해제</button></div>
+            <p class="hint">타일을 누르면 보유 여부가 바뀌어요. 흐린 타일은 미보유.</p>
+            <div class="tile-window"><div id="kibo-tiles" class="tiles"></div></div>
+          </div>
+          <details id="backup" class="fold">
+            <summary>백업·공유</summary>
+            <p class="hint">보유 목록과 저장한 파티는 이 브라우저에만 남아요. 기기를 바꾸기 전에 파일로 저장해 두세요.</p>
+            <div class="row">
+              <button id="backup-save" type="button">백업 파일 저장</button>
+              <button id="backup-load" type="button">백업 불러오기</button>
+              <input id="backup-file" type="file" accept=".json,application/json" hidden aria-label="백업 파일">
+              <button id="owned-link" type="button">보유 목록 링크 복사</button>
+            </div>
+            <p class="hint">링크에는 보유 캐릭터·키보, 키운 캐릭터 표시, 조율 단계만 들어가요.</p>
+            <p id="backup-msg" class="small" role="status"></p>
+            <textarea id="owned-url" rows="3" readonly hidden aria-label="보유 목록 공유 링크"></textarea>
+          </details>
+        </aside>
+
+        <section id="recs" class="panel recs" aria-labelledby="recs-title">
+          <h2 id="recs-title" tabindex="-1">추천 동료</h2>
+          <p id="base-bar" class="note-bar" hidden></p>
+          <div id="skips" class="skips" hidden></div>
+          <p id="undo" class="note-bar" hidden><span><span id="undo-msg"></span> <button id="undo-btn" type="button" class="link-btn">되돌리기</button></span></p>
+          <label id="diverse-row" class="check-row"><input id="diverse" type="checkbox"> 동료를 다양하게 보기 <span class="small muted">같은 동료는 두 파티까지만</span></label>
+          <div id="cards" class="cards"><p class="muted loading">불러오는 중…</p></div>
+          <details id="recruit" class="fold recruit" hidden>
+            <summary>새 캐릭터를 얻으면? <span id="recruit-count" class="small muted"></span></summary>
+            <div id="recruit-body"></div>
+          </details>
+        </section>
+
+        <section id="gear-sec" class="panel gear-sec" aria-labelledby="gear-title" hidden>
+          <div class="gear-head">
+            <h2 id="gear-title" tabindex="-1">내 파티 장비</h2>
+            <div class="row">
+              <button id="party-save" type="button" class="primary">파티 저장</button>
+              <button id="party-change" type="button">파티 바꾸기</button>
+              <button id="gear-why" type="button" aria-haspopup="dialog">근거 보기</button>
+              <button id="share-open" type="button" aria-expanded="false" aria-controls="share-row">공유</button>
+            </div>
+            <div id="share-row" class="row" hidden>
+              <button id="share" type="button">링크 복사</button>
+              <button id="share-sum" type="button">요약 복사</button>
+              <button id="share-img" type="button">이미지 저장</button>
+            </div>
+            <input id="share-url" type="text" readonly hidden aria-label="이 파티 공유 링크">
+            <textarea id="share-text" rows="6" readonly hidden aria-label="이 파티 요약 글"></textarea>
+          </div>
+          <details id="own-gear" class="fold own-gear" hidden>
+            <summary>가진 장비만으로 추천 <span id="own-gear-count" class="small muted"></span></summary>
+            <p class="hint">가진 장비를 고르면 그 안에서만 추천해요. 같은 장비는 한 개만 있다고 봐요.</p>
+            <div class="row"><button id="own-gear-on" type="button"></button> <button id="own-gear-none" type="button">모두 해제</button></div>
+            <div id="own-gear-list"></div>
+          </details>
+          <div id="gear-body"></div>
+        </section>
+      </div>
+      <footer id="credits" class="credits"></footer>
+    </main>
+  </div>
+  <nav class="bottom-bar" aria-label="빠른 이동">
+    <button id="bar-pick" type="button" aria-haspopup="dialog">캐릭터·키보 고르기</button>
+    <a id="bar-jump" href="#recs-title" hidden>추천</a>
+  </nav>
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="drawer-head">
+      <h2 id="sheet-title" tabindex="-1">캐릭터·키보 고르기</h2>
+      <button id="sheet-close" type="button" class="icon-btn" aria-label="고르기 닫기">✕</button>
+    </div>
+  </dialog>
+
+  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
+    <div class="drawer-head">
+      <h2 id="drawer-title" tabindex="-1">파티 상세</h2>
+      <button id="drawer-close" type="button" class="icon-btn" aria-label="상세 닫기">✕</button>
+      <button id="confirm" type="button" class="primary">이 파티로 정하기</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </dialog>
+  <script type="module" src="ui.js"></script>
+</body>
+</html>

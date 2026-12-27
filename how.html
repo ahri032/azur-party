@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#161618">
+  <script src="theme.js"></script>
+  <title>계산 방법 · 아주프 파티 도우미</title>
+  <meta name="description" content="아주프 파티 도우미의 추천 순서, 각인 규칙, 공통 가정과 데이터 한계를 설명합니다.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:title" content="계산 방법 · 아주프 파티 도우미">
+  <meta property="og:description" content="아주프 파티 도우미의 추천 순서, 각인 규칙, 공통 가정과 데이터 한계를 설명합니다.">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+  <header class="topbar">
+    <div class="top-inner">
+      <a class="brand" href="index.html">아주프 파티 도우미</a>
+      <nav class="sidenav" aria-label="메뉴">
+        <a class="nav-item" href="builder.html">파티 빌더</a>
+        <a class="nav-item" href="dps.html">DPS 계산기</a>
+        <a class="nav-item" href="how.html" aria-current="page">계산 방법</a>
+      </nav>
+      <select id="theme" class="theme-select" aria-label="화면 테마">
+        <option value="system">테마: 시스템</option>
+        <option value="light">테마: 라이트</option>
+        <option value="dark">테마: 다크</option>
+      </select>
+    </div>
+  </header>
+  <div class="shell">
+    <main id="main" class="content how" tabindex="-1">
+      <noscript><p class="error">이 화면은 JavaScript로 데이터를 불러와요. 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+      <header class="guide-head">
+        <h1>계산 방법</h1>
+        <p id="meta" class="meta"></p>
+        <p class="sub">추천과 화력 비교값을 어떻게 정하는지, 모든 화면에 공통인 가정을 한곳에 모았어요. 게임 안에서 잰 값이 아니라 기록된 스킬 효과와 가정으로 계산한 값이에요.</p>
+      </header>
+
+      <div class="guide">
+        <details class="guide-nav" open>
+          <summary>목차</summary>
+          <nav aria-label="계산 방법 목차">
+          <a href="#h-order">추천 순서</a>
+          <a href="#h-rules">각인 규칙</a>
+          <a href="#assume">공통 가정</a>
+          <a href="#h-terms">용어</a>
+          <a href="#h-limits">데이터 한계</a>
+          <a href="#data">데이터 정보</a>
+          <a href="#license">이용 조건</a>
+          </nav>
+        </details>
+        <div class="guide-body">
+          <section aria-labelledby="h-order">
+            <h2 id="h-order">추천 순서</h2>
+            <ol>
+              <li>메인 딜러가 성결기 전에 필요한 각인을 모두 채우는 파티만 추천해요. 규칙이 확인되지 않은 경우는 가장 나쁜 경우로 판단하고, 동료의 각인 소모는 보지 않아요. 가진 캐릭터·키보로 채울 수 있는 파티가 하나도 없을 때만 「각인이 부족한 파티」라고 표시하고 많이 채우는 순서로 보여 줘요.</li>
+              <li>보스전에서는 파괴 역할이 있는 파티가 먼저예요. 그다음은 화력 비교값이 높은 순이고, 회복 수단이 있는 파티는 값에 <span id="heal">10</span>%를 더해 비교해요.</li>
+              <li>직접 계산한 파티는 「측정」, 아직 계산하지 않은 파티는 「추정」으로 표시해요. 추정은 계산해 둔 파티들의 동료·키보별 기여도로 어림한 뒤, 높게 나오는 경향만큼 낮춘 값이에요. 둘 다 게임 안에서 잰 값은 아니에요.</li>
+              <li>값이 같거나 없으면 딜러가 좋아하는 버프 수, 회복 수단, 키보 수 순으로 정해요.</li>
+            </ol>
+          </section>
+
+          <section aria-labelledby="h-rules">
+            <h2 id="h-rules">각인 규칙</h2>
+            <ul id="rules"><li class="muted">불러오는 중…</li></ul>
+          </section>
+
+          <section aria-labelledby="assume">
+            <h2 id="assume" tabindex="-1">공통 가정</h2>
+            <p class="small muted">화력 비교값(추천 카드의 막대)은 아래 가정으로 계산했어요. 계산 예시마다 다른 가정은 DPS 계산기의 각 예시 안에 있어요.</p>
+            <dl id="plain" class="terms"><dt class="muted">불러오는 중…</dt></dl>
+            <details class="fold"><summary>계산 가정 원문 <span class="muted small">계산 모델이 남긴 자세한 기록</span></summary>
+            <ul id="assumptions"></ul></details>
+          </section>
+
+          <section aria-labelledby="h-terms">
+            <h2 id="h-terms">용어</h2>
+            <dl class="terms">
+              <dt>화력 비교값</dt><dd>계산 모델이 공통 가정으로 계산한 DPS예요. 피해를 계산하지 못한 행동은 빠져서 낮아지고, 성결기는 에너지가 찰 때만 쓰는 것으로 어림잡아서 실제 값과는 달라요. 같은 가정끼리 비교할 때만 써요.</dd>
+              <dt>DPS</dt><dd>모든 행동의 피해를 계산한 경우의 초당 피해예요.</dd>
+              <dt>계산 모델</dt><dd>스킬 계수와 가정으로 피해를 계산하는 이 사이트의 프로그램이에요. 게임에서 잰 값이 아니에요.</dd>
+              <dt>계산 예시</dt><dd>계산 모델로 미리 계산해 둔 파티별 결과예요. DPS 계산기에서 볼 수 있어요.</dd>
+              <dt>계산 안 됨</dt><dd>계수가 확정되지 않았거나 계산 대상에 없어 화력 비교값이 없는 파티예요.</dd>
+              <dt>규칙에 따라 달라짐</dt><dd>각인 풀 같은 아직 확인되지 않은 규칙에 따라 판정 결과가 달라지는 파티예요. 경우별로 계산해 보여 줘요.</dd>
+              <dt>확인 중인 효과</dt><dd>효과 기록을 아직 검수하지 않아 계산에서 뺀 효과예요.</dd>
+              <dt>#공급 · #소모 · #공급·소모</dt><dd>동료·키보가 주는 각인, 딜러가 쓰는 각인이에요. 금색 #공급·소모는 동료가 준 각인을 딜러가 쓰는, 이어진 각인이에요.</dd>
+              <dt>내 캐릭터 고르기</dt><dd>가진 캐릭터·키보를 정해요. 정하기 전에는 모두 가진 것으로 계산해요.</dd>
+            </dl>
+          </section>
+
+          <section aria-labelledby="h-limits">
+            <h2 id="h-limits">데이터 한계</h2>
+            <ul id="limits"><li class="muted">불러오는 중…</li></ul>
+          </section>
+
+          <section aria-labelledby="data">
+            <h2 id="data" tabindex="-1">데이터 정보</h2>
+            <dl id="info" class="terms"></dl>
+          </section>
+
+          <section aria-labelledby="license">
+            <h2 id="license" tabindex="-1">이용 조건</h2>
+            <ul>
+              <li>이 사이트와 여기 실린 계산 수치는 비영리 목적으로만 이용할 수 있어요.</li>
+              <li>판매, 유료 서비스, 광고 수익 등 영리 목적으로는 이용할 수 없어요.</li>
+              <li>출처가 따로 있는 자료는 그 출처의 이용 조건도 함께 지켜 주세요.</li>
+              <li>게임 이름과 이미지, 게임 속 문구의 권리는 각 권리자에게 있어요. 이 사이트는 게임사와 관계없는 팬 제작 도구예요.</li>
+            </ul>
+          </section>
+        </div>
+      </div>
+      <footer id="credits" class="credits"></footer>
+    </main>
+  </div>
+  <script type="module">
+    import { renderCredits, renderMeta, dateInSeoul } from './ui.js';
+    import { HEAL_BONUS } from './engine.js';
+    import { incompleteSets } from './gear.js';
+    const $ = (id) => document.getElementById(id);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const get = (u) => fetch(u).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    const [data, rank] = await Promise.all([get('data.json'), get('rank/meta.json')]); // 추천 카드가 쓰는 순위의 설명
+    const dps = rank?.examples;
+    $('heal').textContent = HEAL_BONUS * 100;
+    renderCredits($('credits'), data?.version);
+    renderMeta($('meta'), data?.version, rank);
+    const li = (xs, empty) => (xs.length ? xs.map((x) => `<li>${x}</li>`).join('') : `<li class="muted">${empty}</li>`);
+    const r = data?.rules ?? {};
+    $('rules').innerHTML = li([
+      r.mark_pool && `각인 풀: ${r.mark_pool.value === 'party' ? '파티 공용' : r.mark_pool.value === 'individual' ? '캐릭터별' : '확인 안 됨 — 경우별로 계산'}${r.mark_pool.evidence?.length ? ` <span class="small muted">(${esc(r.mark_pool.evidence.join(' / '))})</span>` : ''}`,
+      r.mark_cap && `각인 상한: ${r.mark_cap.value == null ? '확인 안 됨 — 개수를 자르지 않고 계산' : `${esc(r.mark_cap.value)}개`}`,
+      r.disorder_overflow_at && `실서 초과: 같은 속성 ${esc(r.disorder_overflow_at.value)}개${r.disorder_overflow_at.evidence?.length ? ` <span class="small muted">(${esc(r.disorder_overflow_at.evidence.join(' / '))})</span>` : ''}`,
+    ].filter(Boolean), '규칙 데이터를 불러오지 못했어요.');
+    $('plain').innerHTML = rank?.plain ? rank.plain.items.map((x) => `<dt>${esc(x.head)}</dt><dd>${esc(x.text)}</dd>`).join('') : '<dt class="muted">공통 가정을 불러오지 못했어요.</dt>';
+    $('assumptions').innerHTML = li((Array.isArray(rank?.assumptions) ? rank.assumptions : []).map(esc), '공통 가정을 불러오지 못했어요.');
+    const miss = data?.equipment ? incompleteSets(data.equipment) : [];
+    const unmeasured = Object.keys(rank?.unmeasured ?? {});
+    $('limits').innerHTML = li([
+      // 늘 있는 한계(측정 모델 자체): 데이터가 다 정리돼도 사라지지 않는다
+      ...(rank?.plain?.limits ?? []).map(esc),
+      unmeasured.length && `계수가 확정되지 않아 화력 비교값을 계산하지 않은 캐릭터·키보: ${esc(unmeasured.join(', '))}`,
+      miss.length && `수집된 장비로 4세트를 못 맞춰 장비 추천에서 뺀 세트: ${esc(miss.map((m) => `${m.name}(${m.missing.join('·')} 없음)`).join(', '))}`,
+      Object.values(data?.pending ?? {}).filter((n) => n > 0).length && `확인 중인 효과가 있는 캐릭터·키보 ${Object.values(data.pending).filter((n) => n > 0).length}개는 그 효과를 빼고 계산해요.`,
+    ].filter(Boolean), '알려진 한계가 없어요.');
+    $('info').innerHTML = `<dt>데이터 기준일</dt><dd>${esc(data?.version ?? '—')}</dd>
+      <dt>화력 비교값 계산 모델 / 계산일</dt><dd><code translate="no">${esc(rank?.meter ?? '—')}</code> / ${esc(dateInSeoul(rank?.generated) ?? '—')}</dd>
+      <dt>계산 예시 계산 모델 / 계산일</dt><dd><code translate="no">${esc(dps?.meter ?? '—')}</code> / ${esc(dateInSeoul(dps?.generated) ?? '—')}</dd>`;
+    document.getElementById(location.hash.slice(1))?.scrollIntoView(); // 내용을 채우며 밀린 만큼 다시 맞춘다
+  </script>
+  <script>
+    const compactGuide = matchMedia('(max-width: 639px)');
+    const toc = document.querySelector('.guide-nav');
+    const fitToc = () => { toc.open = !compactGuide.matches; };
+    compactGuide.addEventListener('change', fitToc);
+    fitToc();
+  </script>
+</body>
+</html>
