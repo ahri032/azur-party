@@ -1,6 +1,7 @@
 // DPS 계산기 1단계: dps.json(측정기 결과)을 보여 주기만 한다. 재계산·입력은 다음 단계.
 // ui.js를 불러오면 출처 문구와 함께, 실패한 그림(.pic-img)을 지우는 전역 처리도 같이 등록된다.
 import { renderCredits, renderMeta, portrait, groupName } from './ui.js';
+import { tip } from './shell.js';
 import { fmt, valueOf, valueLabel, skillShare, act, bar } from './dps-values.js';
 
 const $ = (id) => document.getElementById(id);
@@ -9,6 +10,7 @@ const sec = (n) => `${+Number(n).toFixed(2)}초`;
 
 const EL = { fire: '불', water: '물', wood: '나무', wind: '바람', thunder: '번개', ice: '얼음', earth: '땅', light: '빛', dark: '어둠', none: '무' };
 const GROUP = [['main', '메인 딜러'], ['allies', '동료'], ['kibo', '키보']];
+const KO_ONLY = '<p class="hint ko-only-note">아래 자세한 기록은 한국어로만 있어요.</p>'; // 다른 언어에서만 보인다
 const KIND = [['direct', '직접'], ['overlimit', '초월']];
 
 const mark = (m) => `<span class="tag"><i class="gem el-${esc(EL[m.element] ? m.element : 'none')}" aria-hidden="true"></i>${m.pool === 'enemy' ? '실서 ' : ''}${esc(EL[m.element] ?? m.element)} ${esc(m.count)}</span>`;
@@ -51,9 +53,8 @@ function shareHtml(s) {
   if (!rows.length) return '';
   const bySlot = [...Map.groupBy(rows, (r) => r.slot)].sort((a, b) => a[0] - b[0]);
   const top = rows[0].share;
-  return `<h3>캐릭터·스킬별 피해 비율</h3><div class="shares" data-scroll-reveal>${bySlot.map(([slot, list]) => `<section><h4>${esc(list[0].who)} <b>${list.reduce((n, r) => n + r.share, 0).toFixed(1)}%</b> <span class="small muted">${esc(slot)}번 · 키보 포함</span></h4>
-    <ul>${list.map((r) => `<li><span>${esc(act(r.action))}</span> <b>${r.share.toFixed(1)}%</b><i class="sc-meter${r.action === 'kibo' ? ' seg-kibo-meter' : ''}" style="--w:${((r.share / top) * 100).toFixed(1)}%" aria-hidden="true"></i></li>`).join('')}</ul></section>`).join('')}</div>
-    <p class="small muted">계산한 피해만의 비율이에요. 막대는 가장 큰 스킬을 기준으로 그렸어요.${Math.abs(total / (s.damage || total) - 1) > 0.01 ? ' 전투 시작 준비 구간의 피해도 들어 있어 위의 총 피해와 합이 조금 달라요.' : ''}</p>`;
+  return `<h3>캐릭터·스킬별 피해 비율 ${tip(`계산한 피해만의 비율이에요. 막대는 가장 큰 스킬을 기준으로 그렸어요.${Math.abs(total / (s.damage || total) - 1) > 0.01 ? ' 전투 시작 준비 구간의 피해도 들어 있어 위의 총 피해와 합이 조금 달라요.' : ''}`)}</h3><div class="shares" data-scroll-reveal>${bySlot.map(([slot, list]) => `<section><h4>${esc(list[0].who)} <b>${list.reduce((n, r) => n + r.share, 0).toFixed(1)}%</b> <span class="small muted">${esc(slot)}번 · 키보 포함</span></h4>
+    <ul>${list.map((r) => `<li><span>${esc(act(r.action))}</span> <b>${r.share.toFixed(1)}%</b><i class="sc-meter${r.action === 'kibo' ? ' seg-kibo-meter' : ''}" style="--w:${((r.share / top) * 100).toFixed(1)}%" aria-hidden="true"></i></li>`).join('')}</ul></section>`).join('')}</div>`;
 }
 
 function detailHtml(s) {
@@ -70,20 +71,19 @@ function detailHtml(s) {
       <span class="d-kibo">${p.kiboId != null ? portrait('kibo', p.kiboId, p.kibo, 'none', 'square xs') : ''}<span>${esc(p.kibo ?? '키보 없음')}</span></span></div>`).join('')}</div>
 
     <dl class="stats">
-      <div><dt>${valueLabel(s)}</dt><dd class="big">${valueOf(s) != null ? fmt(valueOf(s)) : '—'}</dd></div>
+      <div><dt>${valueLabel(s)}${s.dps == null ? ` ${tip('일부 행동의 피해를 계산하지 못해, 계산된 피해만으로 나눈 값이에요. 실제보다 낮게 나와요.')}` : ''}</dt><dd class="big">${valueOf(s) != null ? fmt(valueOf(s)) : '—'}</dd></div>
       <div><dt>총 피해</dt><dd>${fmt(total)}</dd></div>
       <div><dt>전투 시간</dt><dd>${esc(sec(s.duration))}</dd></div>
     </dl>
-    ${s.dps == null ? '<p class="small muted">일부 행동의 피해를 계산하지 못해, 계산된 피해만으로 나눈 <b>화력 비교값</b>이에요. 실제보다 낮게 나와요.</p>' : ''}
 
     <details class="fold">
       <summary>계산 가정과 빠진 효과 <span class="muted small">가정 ${s.assumptions?.length ?? 0} · 미반영 ${s.unmodeled?.length ?? 0} · 누락 ${s.omitted?.length ?? 0}</span></summary>
       <h3>가정 <span class="muted small">${s.assumptions?.length ?? 0}개</span></h3>
-      ${s.assumptions?.length ? `<ul>${s.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
+      ${s.assumptions?.length ? `${KO_ONLY}<ul lang="ko" data-no-i18n>${s.assumptions.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
       <h3>계산에 넣지 못한 효과 <span class="muted small">${s.unmodeled?.length ?? 0}개</span></h3>
-      ${s.unmodeled?.length ? `<ul>${s.unmodeled.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
+      ${s.unmodeled?.length ? `<ul lang="ko" data-no-i18n>${s.unmodeled.map((a) => `<li>${esc(a)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
       <h3>피해가 빠진 행동 <span class="muted small">${s.omitted?.length ?? 0}건</span></h3>
-      ${omitted.length ? `<ul>${omitted.map((o) => `<li><b>${esc(o.slot)}번 ${esc(act(o.action))}</b>${o.n > 1 ? ` ×${o.n}` : ''} — ${esc(o.reason)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
+      ${omitted.length ? `<ul lang="ko" data-no-i18n>${omitted.map((o) => `<li><b>${esc(o.slot)}번 ${esc(act(o.action))}</b>${o.n > 1 ? ` ×${o.n}` : ''} — ${esc(o.reason)}</li>`).join('')}</ul>` : '<p class="muted small">없음</p>'}
       <p class="small">적 기준: 방어력 ${esc(s.enemy?.defense ?? '—')} · 저항 ${s.enemy?.resistance != null ? `${esc(+(s.enemy.resistance * 100).toFixed(1))}%` : '—'}</p>
     </details>
 
@@ -116,6 +116,7 @@ function detailHtml(s) {
 }
 
 async function main() {
+  await window.I18N?.ready;
   const version = fetch('data.json').then((r) => (r.ok ? r.json() : null)).then((d) => d?.version).catch(() => null);
   version.then((date) => renderCredits($('credits'), date));
   let data;
@@ -174,7 +175,7 @@ async function main() {
   const renderList = () => {
     const d = $('sc-dealer').value;
     const sort = $('sc-sort').value;
-    $('sc-scale').textContent = sort === 'value'
+    $('sc-scale').dataset.tip = sort === 'value'
       ? '묶음마다 가정이 달라서 순위는 참고만 해 주세요. 막대는 목록의 가장 높은 값을 기준으로 표시해요.'
       : '막대는 각 묶음의 가장 높은 값을 기준으로 표시해요.';
     const shown = scenarios.filter((s) => !d || s.party?.[0]?.name === d);

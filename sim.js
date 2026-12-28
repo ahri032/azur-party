@@ -1,5 +1,6 @@
 // 직접 계산: 미리 풀어 둔 상위 파티 시나리오(sim/<딜러>.json)에 적·전투 시간·행동 순서를 바꿔 브라우저에서 바로 다시 잰다. 조율·장비도 여기서 입힌다.
 import { renderCredits, portrait } from './ui.js';
+import { tip } from './shell.js';
 import { fmt, skillShare, act, bar } from './dps-values.js';
 import { measure } from './meter.js';
 import { applyCons, applySettings, enemyDefense, ordersOf, searchGear, searchOrders, supportPerMinute } from './sim-core.js';
@@ -57,7 +58,7 @@ function renderGear({ notes, loadout }) {
   const worn = loadout.map((g, i) => (g ? `<li><b>${i + 1}번 ${esc(g.set)}</b> ${[g.weapon, g.armor, g.boots, ...g.accs].map((x) => esc(x.name)).join(', ')}</li>` : '')).join('');
   const skipped = entry.cons_skip.flatMap((list, i) => list.filter(([n]) => n <= levels[i]).map(([n, what, why]) => `${who(entry.scenario.party[i])} ${n}조율 ${what}: ${why}`));
   const out = [...notes, ...skipped];
-  $('gear-body').innerHTML = `${worn ? `<ul>${worn}</ul>` : '<p class="muted">고른 장비가 없어요.</p>'}${out.length ? `<h3>계산에서 빠진 효과</h3><ul>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
+  $('gear-body').innerHTML = `${worn ? `<ul>${worn}</ul>` : '<p class="muted">고른 장비가 없어요.</p>'}${out.length ? `<h3>계산에서 빠진 효과</h3><p class="hint ko-only-note">아래 자세한 기록은 한국어로만 있어요.</p><ul lang="ko" data-no-i18n>${out.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}`;
 }
 // 한 명씩 0~6조율로 바꿔 본다(다른 두 명은 지금 고른 조율 그대로). 펼쳤을 때만, 입력이 멈춘 뒤 잰다.
 function renderCons(set) {
@@ -68,7 +69,7 @@ function renderCons(set) {
     const dps = party.map((m, i) => [0, 1, 2, 3, 4, 5, 6].map((n) => (n && !entry.cons[i][n - 1] ? null : measure(applySettings(built(levels.map((x, k) => (k === i ? n : x))).scenario, set)).dps)));
     $('cons-body').innerHTML = `<table class="sim-tl"><thead><tr><th scope="col">단계</th>${party.map((m) => `<th scope="col" class="num">${esc(who(m))}</th>`).join('')}</tr></thead><tbody>${[1, 2, 3, 4, 5, 6]
       .map((n) => `<tr><th scope="row">${n}조율</th>${dps.map((x) => `<td class="num">${x[n] == null ? '—' : gainText((x[n] / x[0] - 1) * 100)}</td>`).join('')}</tr>`).join('')}</tbody></table>
-      <p class="hint">그 캐릭터가 0조율일 때와 견준 파티 화력이에요. —는 계산에 넣을 수치가 없는 단계라 앞 단계와 같아요.</p>`;
+      <p class="hint">표 보는 법 ${tip('그 캐릭터가 0조율일 때와 견준 파티 화력이에요. —는 계산에 넣을 수치가 없는 단계라 앞 단계와 같아요.')}</p>`;
   }, 250);
 }
 const gainText = (g) => (Math.abs(g) < 0.05 ? '같음' : `${g > 0 ? '+' : '−'}${Math.abs(g).toFixed(1)}%`);
@@ -78,9 +79,8 @@ function supportHtml(scn, r) {
   const party = entry.scenario.party;
   const sum = (kind) => rows.filter((x) => x.kind === kind).reduce((a, x) => a + x.perMinute, 0);
   if (!rows.length) return '<h3>회복과 보호막</h3><p class="small muted">이 파티에는 횟수를 셀 수 있는 아군 회복이나 보호막이 없어요.</p>';
-  return `<h3>회복과 보호막</h3><p>아군 한 명이 1분에 ${[['heal', '회복'], ['shield', '보호막']].filter(([k]) => rows.some((x) => x.kind === k)).map(([k, n]) => `${n} <b>${fmt(sum(k))}</b>`).join(', ')}</p>
-    <ul class="sim-top">${rows.map((x) => `<li><span>${esc(x.action === 'kibo' ? kiboOf(x.slot) : who(party[x.slot]))} ${esc(act(x.action))} ${x.kind === 'heal' ? '회복' : '보호막'}</span> <span>한 번에 ${fmt(x.once)}, ${x.count}번</span></li>`).join('')}</ul>
-    <p class="hint">효과가 끝날 때까지 범위 안에 있다고 보고, 넘치는 회복과 덮어쓴 보호막도 더한 값이에요. 일반 공격 회복과 가드 보호막은 빠졌어요.</p>`;
+  return `<h3>회복과 보호막 ${tip('효과가 끝날 때까지 범위 안에 있다고 보고, 넘치는 회복과 덮어쓴 보호막도 더한 값이에요. 일반 공격 회복과 가드 보호막은 빠졌어요.')}</h3><p>아군 한 명이 1분에 ${[['heal', '회복'], ['shield', '보호막']].filter(([k]) => rows.some((x) => x.kind === k)).map(([k, n]) => `${n} <b>${fmt(sum(k))}</b>`).join(', ')}</p>
+    <ul class="sim-top">${rows.map((x) => `<li><span>${esc(x.action === 'kibo' ? kiboOf(x.slot) : who(party[x.slot]))} ${esc(act(x.action))} ${x.kind === 'heal' ? '회복' : '보호막'}</span> <span>한 번에 ${fmt(x.once)}, ${x.count}번</span></li>`).join('')}</ul>`;
 }
 
 // 막대: 다시 그리기 직전에 보이던 위치·길이에서 새 비율로 이어집니다(연속으로 바꿔도 중간 위치에서 이어짐). 수치는 바로 바뀝니다.
@@ -111,9 +111,8 @@ function render() {
   const before = boxes();
   $('result').innerHTML = `<h2>결과</h2>
     <dl class="stats"><div><dt>화력 비교값</dt><dd class="big">${fmt(r.dps)}</dd></div>
-      <div><dt>기본 설정과 차이</dt><dd>${gainText(gain)}</dd></div>
+      <div><dt>기본 설정과 차이 ${tip(`기본 설정은 크리샤(Lv.85, 방어력 ${enemyDefense(85)}, 저항 10%)와 오래 싸울 때의 평균이고 0조율에 장비가 없어요(${fmt(base)}).`)}</dt><dd>${gainText(gain)}</dd></div>
       <div><dt>${set.seconds == null ? '계산한 시간' : '전투 시간'}</dt><dd>${fmt(r.seconds)}초</dd></div></dl>
-    <p class="small muted">기본 설정은 크리샤(Lv.85, 방어력 ${enemyDefense(85)}, 저항 10%)와 오래 싸울 때의 평균이고 0조율에 장비가 없어요(${fmt(base)}).</p>
     <div class="bars">${bar('누가 넣었나', [['main', '메인 딜러', r.groups.main], ['allies', '동료', r.groups.allies], ['kibo', '키보', r.groups.kibo]], r.damage)}
       ${bar('어떤 피해인가', [['direct', '직접', r.kinds.direct], ['overlimit', '초월', r.kinds.overlimit]], r.damage)}</div>
     <h3>피해가 큰 행동</h3><ul class="sim-top">${rows.slice(0, 6).map((x) => `<li><span>${esc(x.who)} ${esc(act(x.action))}</span> <b>${x.share.toFixed(1)}%</b></li>`).join('')}</ul>
@@ -157,6 +156,7 @@ async function loadDealer(id) {
 const fail = (err) => { console.error(err); $('load-error').hidden = false; };
 
 async function main() {
+  await window.I18N?.ready;
   const get = (f) => fetch(f).then((r) => { if (!r.ok) throw new Error(`${f} HTTP ${r.status}`); return r.json(); });
   let meta;
   [data, meta, table] = await Promise.all([get('data.json'), get('sim/meta.json'), get('sim/gear.json')]);

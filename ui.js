@@ -1,6 +1,7 @@
 import { recommend, matchup, diversify, splitParties, evaluateParty, kiboEffects, compareParties, analyzeDealer, KO_ELEMENT, statLabel, partyKey, partyValue, makeEstimate, marksMet, sortGrown, HEAL_BONUS, kiboFamily, kiboClash } from './engine.js';
 import { cleanSaved, savedFull, ownedHash, parseOwned, makeBackup, readBackup, partySummary } from './share.js';
 import { recommendGear, incompleteSets, itemElement } from './gear.js';
+import { tip, tipBadge, t, nameScore } from './shell.js';
 
 const KEY = 'ap-builder-v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
@@ -40,7 +41,7 @@ export function portrait(kind, id, name, el, shape, eager = false) {
   const sized = (w) => `img/characters/${w}/${encodeURIComponent(id)}.webp ${w}w`;
   const sizes = /\b(xs|sm)\b/.test(shape) ? '42px' : '125px';
   const img = kind === 'kibo' || !portraitIds.has(Number(id)) || missing.has(src) ? '' : `<img class="pic-img" loading="${eager ? 'eager' : 'lazy'}" decoding="async" alt="" width="64" height="64" srcset="${esc([96, 192, 384].map(sized).join(', '))}" sizes="${sizes}" src="${esc(src)}">`;
-  return `<span class="${esc(cls('pic', shape, `el-${el ?? 'none'}`))}" aria-hidden="true"><span class="ph">${esc(String(name)[0] ?? '?')}</span>${img}</span>`;
+  return `<span class="${esc(cls('pic', shape, `el-${el ?? 'none'}`))}" aria-hidden="true"><span class="ph">${esc(t(String(name))[0] ?? '?')}</span>${img}</span>`;
 }
 // 각인 태그: 속성 색 마름모 + 글자. 동료 공급과 딜러 소모가 이어지면(공급·…) 강조.
 const pill = ({ t, el }) => `<span class="${cls('tag', t.includes('공급·') && 'match')}"><i class="${esc(`gem el-${el ?? 'none'}`)}" aria-hidden="true"></i>${esc(t)}</span>`;
@@ -68,10 +69,11 @@ export function renderMeta(el, version, calc) {
     + (warning ? ` <strong class="warn">${esc(warning)}</strong>` : '');
 }
 export function renderCredits(el, version) {
-  el.innerHTML = `데이터: BWiki(캐릭터 스킬), 아카라이브 키보 스킬 도감 작성자(키보), 나무위키(CC BY-NC-SA 2.0 KR), azurpromiliadb.com(속성·직업)${version ? ` · 기준일 ${esc(version)}` : ''}. 팬 제작 비공식 도구예요.<br>비영리 목적으로만 이용할 수 있어요. 영리 목적으로는 이용할 수 없어요. <a href="how.html#license">이용 조건</a>`;
+  el.innerHTML = `데이터: BWiki(캐릭터 스킬), 아카라이브 키보 스킬 도감 작성자(키보), 나무위키(CC BY-NC-SA 2.0 KR), azurpromiliadb.com(속성·직업)${version ? ` · 기준일 ${esc(version)}` : ''}. 팬 제작 비공식 도구예요.<br>비영리 목적으로만 이용할 수 있어요. 영리 목적으로는 이용할 수 없어요. <a href="how.html#license">이용 조건</a> · <a href="news.html">업데이트 내역</a> · <a href="news.html#report">오류 제보</a>`;
 }
 
 async function main() {
+  await window.I18N?.ready; // 다른 언어의 이름 첫 글자·검색에 사전이 필요하다
   const r = await fetch('data.json');
   if (!r.ok) throw new Error(`data.json HTTP ${r.status}`);
   const raw = await r.json();
@@ -194,15 +196,22 @@ async function main() {
     const link = new URLSearchParams(location.hash.slice(1));
     const linked = parseParty(link.get('p'));
     if (linked) { st.party = linked; st.dealerId = linked[0].charId; st.mates = [null, null]; if (['boss', 'field'].includes(link.get('m'))) st.purpose = link.get('m'); }
+    // 도감에서 온 링크(#d=캐릭터): 그 캐릭터를 메인 딜러로 고른 추천 단계로 간다. 가지고 있지 않으면 딜러 선택판을 보여 준다.
+    const lead = +link.get('d');
+    if (!linked && charById.has(lead) && charById.get(lead).dealer !== false) {
+      history.replaceState(null, '', location.pathname + location.search);
+      if (st.ownedChars.includes(lead) && (st.party?.[0].charId === lead || !st.party || window.confirm(t('확정한 파티가 해제돼요. 계속할까요?')))) { st.dealerId = lead; st.mates = [null, null]; st.party = null; } else if (!st.ownedChars.includes(lead)) needOwn = lead;
+    }
     return linked ? 'ok' : link.has('p') || (link.has('c') && !guest) ? 'bad' : 'none';
   };
+  let needOwn = null;
   const BAD_LINK = '공유 링크를 읽지 못했어요. 링크가 잘렸거나 지금 없는 편성이에요.';
   let linkState = applyLink();
   let A = null; // 현재 딜러 분석
   let cards = [];
   let selIdx = -1;
   let cur = null; // 편성 칸에 올라간 카드(키보를 바꾸면 다시 평가한 결과)
-  const ui = { edit: null, pick: 0, board: false, mark: false }; // 화면 전용. mark: 선택판에서 키운 캐릭터 표시 중. edit: 직접 편집(manual) 또는 키보 탭에서 시작한 편집(tab)
+  const ui = { edit: null, pick: 0, board: needOwn != null, mark: false }; // 화면 전용. mark: 선택판에서 키운 캐릭터 표시 중. edit: 직접 편집(manual) 또는 키보 탭에서 시작한 편집(tab)
   const flt = { el: 'all', cls: 'all', kel: 'all', keff: '', bel: 'all', bcls: 'all' }; // b로 시작하면 딜러 선택판
   const partyHash = () => `#p=${encodeURIComponent(partyKey(st.party))}&m=${st.purpose}`;
   const shareUrl = () => location.origin + location.pathname + location.search + (st.party ? partyHash() : '');
@@ -211,7 +220,7 @@ async function main() {
   const step = () => (ui.board || !st.dealerId ? 'dealer' : st.party ? 'gear' : 'party');
   const stepTitle = { dealer: 'board-title', party: 'recs-title', gear: 'gear-title' }; // 단계별 보이는 제목
   const pickingMate = () => step() === 'party' && ui.pick > 0 && !ui.edit;
-  const confirmPartyRelease = () => !st.party || window.confirm('확정한 파티가 해제돼요. 계속할까요?');
+  const confirmPartyRelease = () => !st.party || window.confirm(t('확정한 파티가 해제돼요. 계속할까요?'));
   const releasePartyForOwnership = (matchesSlot) => {
     if (!st.party?.some(matchesSlot)) return true;
     if (!confirmPartyRelease()) return false;
@@ -324,7 +333,7 @@ async function main() {
     const q = $('char-search').value.trim();
     // 동료 후보에서 현재 딜러와 다른 칸에 고정한 캐릭터를 제외한다.
     const shown = (c) => ui.edit || (c.id !== st.dealerId && c.id !== st.mates[2 - ui.pick]);
-    $('char-tiles').innerHTML = idle ? '' : data.characters.filter((c) => shown(c) && passes(c) && (!q || c.name_ko.includes(q))).map((c) => {
+    $('char-tiles').innerHTML = idle ? '' : data.characters.filter((c) => shown(c) && passes(c) && (!q || nameScore(c.name_ko, q) != null)).map((c) => {
       const owned = st.ownedChars.includes(c.id);
       const on = ui.edit ? owned : st.mates[ui.pick - 1] === c.id;
       const els = c.elements.length ? c.elements : ['none'];
@@ -375,7 +384,7 @@ async function main() {
     const box = (body) => { keepFocus(() => { $('grown').innerHTML = `<div class="grown-head"><h3>키운 캐릭터 파티</h3>${button}</div>${body}${skipped && ids.length && !ui.mark ? `<p class="hint">추천에서 뺀 ${skipped}개는 넣지 않았어요. 딜러를 고른 뒤 추천 목록 위에서 되돌릴 수 있어요.</p>` : ''}`; }); };
     if (ui.mark) { box(`<p class="hint">서포터와 기본 지급 캐릭터까지, 키운 캐릭터를 아래에서 모두 누르고 「표시 완료」를 누르세요. 지금 ${marked}명을 표시했어요.</p>
       <div class="row"><button type="button" data-mark-all="1">보이는 캐릭터 모두 표시</button><button type="button" data-mark-all="0">모두 해제</button></div>`); return; }
-    if (!marked) { box('<p class="hint">키운 캐릭터를 모두 표시해 두면, 그 캐릭터들만으로 짠 파티를 여기에 먼저 보여 줘요.</p>'); return; }
+    if (!marked) { box('<p class="hint">「키운 캐릭터 표시하기」를 눌러 표시해 두면, 그 캐릭터들만으로 짠 파티가 여기에 나와요.</p>'); return; }
     if (!ids.length) { box('<p class="hint">표시한 캐릭터 중에 메인 딜러로 쓸 캐릭터가 없어요. 「표시 바꾸기」에서 딜러도 골라 주세요.</p>'); return; }
     const pool = grownChars();
     const key = JSON.stringify([pool, usableKibo(), st.purpose, st.constellation, metaDone]);
@@ -391,7 +400,7 @@ async function main() {
       const count = metaDone ? ` ${ids.filter((id) => grownCards.has(id)).length}/${ids.length}` : '';
       box(`${pool.length < 3 || !pool.some((id) => charById.get(id).dealer === false) ? '<p class="hint">동료도 표시한 캐릭터 안에서만 골라요. 키운 서포터나 기본 지급 캐릭터가 있으면 「표시 바꾸기」에서 함께 눌러 주세요.</p>' : ''}${done ? '' : `<p class="hint">파티 계산 중${count}</p>`}<ol class="grown-list">${html.slice(0, GROWN_TOP).join('')}</ol>
         ${rest.length ? `<details class="fold"${open ? ' open' : ''}><summary>키운 캐릭터 파티 ${rest.length}개 더</summary><ol class="grown-list" start="${GROWN_TOP + 1}">${rest.join('')}</ol></details>` : ''}
-        ${valued ? `<p class="hint">표시한 ${marked}명 안에서 메인 딜러마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.</p>` : ''}`);
+        ${valued ? `<p class="hint">파티를 누르면 추천 목록으로 넘어가요. ${tip(`표시한 ${marked}명 안에서 메인 딜러마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.`)}</p>` : ''}`);
       return done;
     };
     ids.forEach((id) => { if (metaDone) loadDealer(id); });
@@ -589,13 +598,13 @@ async function main() {
     if (v == null) {
       const e = est?.(card.slots);
       if (e == null) return `<span class="meter muted">${est ? '계산·추정 안 됨' : '계산 안 됨'}</span>`;
-      return `<span class="meter"><span class="meter-value"><span class="small muted">화력 비교값 <em class="badge" title="직접 계산하지 않은 조합이라, 계산해 둔 파티들의 동료·키보별 기여도로 어림한 값이에요">추정</em></span><strong>약 ${fmt(e)}</strong></span>
+      return `<span class="meter"><span class="meter-value"><span class="small muted">화력 비교값 ${tipBadge('추정', '직접 계산하지 않은 조합이라, 계산해 둔 파티들의 동료·키보별 기여도로 어림한 값이에요.')}</span><strong>약 ${fmt(e)}</strong></span>
       <span class="meter-details"><span class="meter-meta">직접 계산 안 함 · 0조율${card.hasHeal ? ` · 회복 +${HEAL_BONUS * 100}%` : ''}</span></span></span>`;
     }
     const pct = top ? Math.round((v / top) * 100) : 100;
     const range = rangeText(key, v);
     return `<span class="meter">
-      <span class="meter-value"><span class="small muted">화력 비교값${est ? ' <em class="badge measured" title="이 조합을 계산 모델로 직접 계산한 값이에요">측정</em>' : ''}</span><strong><span class="vh">성결기 가끔(에너지 기준) </span>${fmt(v)}</strong></span>
+      <span class="meter-value"><span class="small muted">화력 비교값${est ? ` ${tipBadge('측정', '이 조합을 계산 모델로 직접 계산한 값이에요. 게임 안에서 잰 값은 아니에요.', 'measured')}` : ''}</span><strong><span class="vh">성결기 가끔(에너지 기준) </span>${fmt(v)}</strong></span>
       <span class="meter-details"><span class="meter-ratio"><span class="rbar" aria-hidden="true"><i style="--w:${pct}%"></i></span><span><span class="vh">최고값 대비 </span>${pct}%</span></span>
       <span class="meter-meta">${range ? `${range} · ` : ''}0조율${card.hasHeal ? ` · 회복 +${HEAL_BONUS * 100}%` : ''}</span></span></span>`;
   };
@@ -633,10 +642,10 @@ async function main() {
     const more = reasons.length - lines.length + Math.max(0, tags.length - 1)
       + lines.filter((c) => c.text !== c.preview).length;
     const badges = [
-      card.measured && '<em class="badge measured" title="추천 규칙 후보에는 없지만 각인을 모두 채우면서 화력 비교값이 더 높게 계산된 파티예요">화력 측정 상위</em>',
+      card.measured && tipBadge('화력 측정 상위', '추천 규칙 후보에는 없지만 각인을 모두 채우면서 화력 비교값이 더 높게 계산된 파티예요.', 'measured'),
       card.short && '<em class="badge pend">각인 부족</em>',
-      card.conditional && '<em class="badge">규칙에 따라 달라짐</em>',
-      card.pending && `<em class="badge pend" title="미검수 효과 ${esc(card.pending)}개가 판정·계산에서 빠져 있어요"><span aria-hidden="true">미검수 ${esc(card.pending)}</span><span class="vh">미검수 효과 ${esc(card.pending)}개 제외</span></em>`,
+      card.conditional && tipBadge('규칙에 따라 달라짐', '각인 풀 규칙이 확인되지 않아 경우별로 계산했어요.'),
+      card.pending && tipBadge(`미검수 ${card.pending}`, `아직 확인하지 못한 효과 ${card.pending}개를 판정과 계산에서 뺐어요.`, 'pend'),
     ].filter(Boolean).join('');
     return `<article class="${cls('card', idx === selIdx && 'on')}" aria-labelledby="cr${idx} cn${idx}">
       <div class="card-head">${card.healAlt
@@ -728,7 +737,7 @@ async function main() {
         return `<li class="recruit-row gain-row"><span class="rank">${i + 1}<span class="vh">위</span></span>${portrait('char', c.id, c.name_ko, c.elements[0], 'round', true)}<div><b>${esc(c.name_ko)}</b>${note ? `<span>${note}</span>` : ''}
           <span class="small muted">${names(card.slots.map((s) => s.charId))} / 키보 ${card.slots.map((s) => esc(s.kiboId ? kiboById.get(s.kiboId).name_ko : '없음')).join(' · ')}</span></div>${d && d.pct != null ? `<b class="recruit-gain ${d.pct >= 0.05 ? 'up' : d.pct <= -0.05 ? 'down' : ''}"><span class="small muted">화력</span> ${d.guess ? '약 ' : ''}${signed(d.pct)}</b>` : ''}</li>`;
       });
-      $('recruit-body').innerHTML = `<p class="hint">${esc(charById.get(st.dealerId).name_ko)}의 지금 1위 추천 파티와, 한 명을 새로 얻었을 때의 1위를 비교해요. 가진 키보만 쓰고, 새 캐릭터도 0조율로 똑같이 키웠다고 봐요. 순서는 추천과 같아서 회복 수단이 있으면 10%를 더해 정해요. 「추정」이 붙은 작은 차이는 실제와 반대일 수 있어요.</p>
+      $('recruit-body').innerHTML = `<p class="hint">${esc(charById.get(st.dealerId).name_ko)}의 지금 1위 추천 파티와, 한 명을 새로 얻었을 때의 1위를 비교해요. ${tip('가진 키보만 쓰고, 새 캐릭터도 0조율로 똑같이 키웠다고 봐요. 순서는 추천과 같아서 회복 수단이 있으면 10%를 더해 정해요. 「추정」이 붙은 작은 차이는 실제와 반대일 수 있어요.')}</p>
         ${rows.length ? `<ol class="grown-list">${rows.slice(0, 5).join('')}</ol>${rows.length > 5 ? `<details class="fold"><summary>${rows.length - 5}명 더</summary><ol class="grown-list" start="6">${rows.slice(5).join('')}</ol></details>` : ''}` : '<p>어떤 캐릭터를 얻어도 지금 1위 파티가 그대로예요.</p>'}
         ${rows.length && same.length ? `<p class="small muted">얻어도 1위 파티가 바뀌지 않는 캐릭터: ${names(same)}</p>` : ''}`;
       say(`새 캐릭터 비교 끝, 더 좋아지는 캐릭터 ${rows.length}명`);
@@ -756,7 +765,7 @@ async function main() {
   };
   const flipsOf = (d) => [['각인', d.a.marks >= 1, d.b.marks >= 1, '모두 채움', '부족해짐'], ['파괴 역할', d.a.hasBreak, d.b.hasBreak, '생김', '없어짐'], ['회복', d.a.hasHeal, d.b.hasHeal, '생김', '없어짐']]
       .filter(([, x, y]) => x !== y).map(([name, , y, on, off]) => `<span class="${y ? 'up' : 'down'}">${name} ${y ? on : off}</span>`);
-  const powerText = (d) => (d.pct == null ? '화력 비교 안 됨' : `화력 ${d.guess ? '약 ' : ''}<b class="${d.pct >= 0.05 ? 'up' : d.pct <= -0.05 ? 'down' : ''}">${signed(d.pct)}</b>${d.guess ? ' <em class="badge" title="한쪽 이상이 추정값이라 실제 차이와 다를 수 있어요">추정</em>' : ''}`);
+  const powerText = (d) => (d.pct == null ? '화력 비교 안 됨' : `화력 ${d.guess ? '약 ' : ''}<b class="${d.pct >= 0.05 ? 'up' : d.pct <= -0.05 ? 'down' : ''}">${signed(d.pct)}</b>${d.guess ? ` ${tipBadge('추정', '한쪽 이상이 추정값이라 실제 차이와 다를 수 있어요.')}` : ''}`);
   // 2번·3번 자리 바꾸기: 동료는 3번 → 2번 순서로 행동하므로 자리가 화력과 각인을 바꾼다.
   // 추정값은 칸 순서를 구분하지 못해 두 순서가 모두 계산된 파티만 차이를 보여 준다.
   const swapped = (slots) => [slots[0], slots[2], slots[1]];
@@ -864,11 +873,11 @@ async function main() {
     $('grown-only-row').hidden = !st.grown.some(isGrown);
     $('grown-only').checked = grownOnly();
     cards = st.diverse && !bothFixed() ? diversify(partiesFor(st.dealerId, st.mates, usableChars(), 15), 5, { except: st.mates }) : partiesFor(st.dealerId, st.mates);
-    const note = bothFixed() ? `<p class="small muted">세 칸을 직접 편성해서 키보 배치만 추천해요. ${est ? '직접 계산하지 않은 배치는 추정값으로 비교해요.' : '이 배치들은 대부분 화력 비교값이 계산 안 돼서 각인·역할 판정으로 정렬해요.'}</p>`
+    const note = bothFixed() ? `<p class="small muted">카드의 「상세 보기」에서 키보 배치를 정하세요. ${tip(`세 칸을 직접 편성해서 키보 배치만 추천해요. ${est ? '직접 계산하지 않은 배치는 추정값으로 비교해요.' : '이 배치들은 대부분 화력 비교값이 계산 안 돼서 각인·역할 판정으로 정렬해요.'}`)}</p>`
       : st.mates.some((x) => x != null) ? '<p class="small muted">직접 넣은 동료는 고정하고 나머지 칸을 추천해요.</p>' : '';
     const isShort = cards.some((k) => k.short);
-    const legend = rank.size && cards.length > 1 ? `<p class="small muted order-note">${isShort || !A.needs.length ? '' : '메인 딜러의 각인을 모두 채우는 파티만 추천해요. '}순서: ${est ? `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값(「측정」이 없으면 「추정」)` : `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값`}. 회복 수단이 있는 파티는 값에 ${HEAL_BONUS * 100}%를 더해 비교해요.${cards.some((k) => k.measured) ? ' 「화력 측정 상위」는 추천 규칙 후보에는 없지만 각인을 모두 채우고 값이 더 높은 파티예요.' : ''}${cards.some((k) => k.pending) ? ' 「미검수」는 확인 중이라 계산에서 뺀 효과 수예요.' : ''}</p>` : '';
-    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${bothFixed() ? '이 동료 둘과 가진 키보로는' : grownOnly() ? '키운 캐릭터와 가진 키보로는' : '가진 캐릭터·키보로는'} ${esc(charById.get(st.dealerId).name_ko)}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.</p>` : '';
+    const legend = rank.size && cards.length > 1 ? `<p class="small muted order-note">「상세 보기」를 눌러 파티를 정하면 장비 추천으로 넘어가요. ${tip(`${isShort || !A.needs.length ? '' : '메인 딜러의 각인을 모두 채우는 파티만 추천해요. '}순서: ${est ? `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값(「측정」이 없으면 「추정」)` : `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값`}. 회복 수단이 있는 파티는 값에 ${HEAL_BONUS * 100}%를 더해 비교해요.${cards.some((k) => k.measured) ? ' 「화력 측정 상위」는 추천 규칙 후보에는 없지만 각인을 모두 채우고 값이 더 높은 파티예요.' : ''}${cards.some((k) => k.pending) ? ' 「미검수」는 확인 중이라 계산에서 뺀 효과 수예요.' : ''}`, '추천 순서')}</p>` : '';
+    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${tip(`${bothFixed() ? '이 동료 둘과 가진 키보로는' : grownOnly() ? '키운 캐릭터와 가진 키보로는' : '가진 캐릭터·키보로는'} ${charById.get(st.dealerId).name_ko}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.`)}</p>` : '';
     const failed = rankFailed ? '<p class="warn">화력 비교값을 불러오지 못해 각인·역할 판정으로만 정렬했어요. <button type="button" id="rank-retry" class="link-btn">다시 불러오기</button></p>' : '';
     if (!cards.length) { $('cards').innerHTML = `<p class="muted">${st.skipChars.length ? '추천에 쓸 동료가 모자라요. 위의 「추천에서 뺀 것」에서 되돌려 보세요.' : grownOnly() ? '키운 동료가 모자라요. 위의 「키운 캐릭터 안에서만 추천」을 끄거나, 딜러 단계의 「표시 바꾸기」에서 더 표시해 주세요.' : '보유 캐릭터가 2명 이상 더 필요해요.'}</p>`; return; }
     const many = cards.length > 1;
@@ -904,10 +913,9 @@ async function main() {
     const k = partyKey(slots), v = rank.get(k), lo = low.get(k), hi = high.get(k);
     const e = v == null ? est?.(slots) : null;
     const extra = [hi != null && `매 순환 성결기 ${fmt(hi)}`, lo != null && `성결기 없이 ${fmt(lo)}`].filter(Boolean).join(', ');
-    return `<h3>화력 비교값</h3><p class="small">${v != null ? `<b>${fmt(v)}</b>${extra ? ` (${extra})` : ''}` : e != null ? `<b>추정 약 ${fmt(e)}</b> (직접 계산하지 않아, 계산해 둔 파티들의 기여도로 어림한 값)` : '이 조합은 계산 안 됨'} — 모든 파티를 같은 가정으로 계산한 비교용 값이에요(0조율·스킬 Lv.${esc(rankFile.plain.skill)}·장비 없음).
-      ${est ? '파괴 역할이 같은 카드끼리 순서를 정할 때 쓰고, 각인 판정은 값이 같을 때만 봐요' : '각인 판정과 파괴 역할이 같은 카드끼리 순서를 정할 때 쓰고'}(${esc(rankFile.plain.ult)}), 회복 수단이 있는 파티는 ${HEAL_BONUS * 100}%를 더해 비교해요.</p>
-      <ul class="small checks"><li><b>실제보다 낮게 만드는 것</b>: ${esc(rankFile.plain.lower)}</li>
-      <li><b>실제보다 높게 만드는 것</b>: ${esc(rankFile.plain.higher)}</li></ul>
+    return `<h3>화력 비교값 ${tip(`모든 파티를 같은 가정으로 계산한 비교용 값이에요(0조율·스킬 Lv.${rankFile.plain.skill}·장비 없음). ${est ? '파괴 역할이 같은 카드끼리 순서를 정할 때 쓰고, 각인 판정은 값이 같을 때만 봐요' : '각인 판정과 파괴 역할이 같은 카드끼리 순서를 정할 때 쓰고'}(${rankFile.plain.ult}), 회복 수단이 있는 파티는 ${HEAL_BONUS * 100}%를 더해 비교해요.
+실제보다 낮게 만드는 것: ${rankFile.plain.lower}
+실제보다 높게 만드는 것: ${rankFile.plain.higher}`)}</h3><p class="small">${v != null ? `<b>${fmt(v)}</b>${extra ? ` (${extra})` : ''}` : e != null ? `<b>추정 약 ${fmt(e)}</b> ${tip('직접 계산하지 않아, 계산해 둔 파티들의 기여도로 어림한 값이에요.')}` : '이 조합은 계산 안 됨'}</p>
       <p class="small calc-links">${Object.keys(rankFile.unmeasured ?? {}).length ? `계수 미확정으로 계산 안 됨: ${esc(Object.keys(rankFile.unmeasured).join(', '))}. ` : ''}<a href="how.html#assume">공통 가정 보기</a> · <a href="dps.html">계산 예시 보기</a></p>`;
   };
   const measHtml = (list) => (list.length ? `<h3>계산 예시 <span class="small muted">가정 기반</span></h3>
@@ -1007,7 +1015,7 @@ async function main() {
       const twice = value ? [...Map.groupBy(value.cards.flatMap((x) => x.slots).filter((s) => s.kiboId != null), (s) => kiboFamily(data, s.kiboId)).values()].filter((g) => g.length > 1) : [];
       const twiceHtml = twice.length ? `<p>겹치는 키보: ${twice.map((g) => `<b>${[...new Set(g.map((s) => esc(kiboById.get(s.kiboId).name_ko)))].join('·')}</b> ${g.length}마리`).join(', ')}. 그만큼 따로 키워야 해요.</p>` : '';
       if (value) $('multi-body').innerHTML = `${twiceHtml}<ol class="grown-list">${value.cards.map(partyRow).join('')}</ol>
-        <p class="small muted">${value.total == null ? '' : `화력 비교값 합 ${value.cards.some((x) => !rank.has(partyKey(x.slots))) ? '약 ' : ''}${fmt(value.total)}. `}딜러 순서를 바꿔 가며 앞 파티부터 가장 좋은 편성을 고른 결과예요. 모든 조합을 다 비교하지는 않아서 더 좋은 편성이 있을 수 있어요.</p>`;
+        ${value.total == null ? '' : `<p class="small muted">화력 비교값 합 ${value.cards.some((x) => !rank.has(partyKey(x.slots))) ? '약 ' : ''}${fmt(value.total)}</p>`}`;
       return;
     }
   });
@@ -1024,10 +1032,9 @@ async function main() {
     if (key === freeKey) return;
     freeKey = key;
     const rows = sortGrown(leads.map((id) => ({ dealerId: id, card: partiesFor(id, [null, null], ids)[0] ?? null })).filter((r) => r.card), rank, est);
-    $('free-body').innerHTML = `<p class="hint">뽑기 없이 얻는 ${ids.length}명만으로 만든 파티예요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 키보는 보유로 표시한 것 중에서 골라요.</p>
+    $('free-body').innerHTML = `<p class="hint">「이 파티로 보기」를 누르면 장비 추천까지 볼 수 있어요. ${tip(`뽑기 없이 얻는 ${ids.length}명만으로 만든 파티예요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 키보는 보유로 표시한 것 중에서 골라요.\n2026-12-23 기준이에요. 이벤트 캐릭터는 기간이 끝나면 못 받을 수 있으니, 없는 캐릭터는 보유에서 빼고 추천을 보세요.`)}</p>
       <p><b>기본 지급</b> ${FREE.filter(([, how]) => !how).map(([id]) => esc(charById.get(id).name_ko)).join(', ')}<br><b>이벤트 지급</b> ${FREE.filter(([, how]) => how).map(([id, how]) => `${esc(charById.get(id).name_ko)} <span class="small muted">${how}</span>`).join(', ')}</p>
-      <ol class="grown-list">${rows.map(({ card }) => partyRow(card)).join('')}</ol>
-      <p class="small muted">2026-12-23 기준이에요. 이벤트 캐릭터는 기간이 끝나면 못 받을 수 있으니, 없는 캐릭터는 보유에서 빼고 추천을 보세요.</p>`;
+      <ol class="grown-list">${rows.map(({ card }) => partyRow(card)).join('')}</ol>`;
   }
   $('free').addEventListener('toggle', renderFree);
 
@@ -1035,7 +1042,7 @@ async function main() {
     if (!data.equipment) return '';
     if (st.gear && !st.gear.length) return '<p class="muted empty-state">위에서 가진 장비를 고르면 그 안에서 추천해요.</p>';
     const miss = st.gear ? [] : incompleteSets(data.equipment);
-    return `<h3>${st.gear ? `가진 장비 ${st.gear.length}개로 추천` : '장비 추천'} <span class="small muted">장비 측정 기준 · 전용 장비 칸 제외</span></h3><div class="gear-cards">${recommendGear(data, slots, null, st.gear).map((g) => {
+    return `<h3>${st.gear ? `가진 장비 ${st.gear.length}개로 추천` : '장비 추천'} ${tip('장비 측정 결과가 높은 순서로 골랐어요. 전용 장비 칸은 빠져 있어요.')}</h3><div class="gear-cards">${recommendGear(data, slots, null, st.gear).map((g) => {
       const c = charById.get(g.charId);
       const kiboId = slots.find((s) => s.charId === g.charId)?.kiboId;
       const k = kiboId ? kiboById.get(kiboId) : null;
@@ -1046,14 +1053,14 @@ async function main() {
         <div class="gear-set">${g.set ? `<p><b>${esc(g.set)} 4세트</b></p><p class="small">${esc(g.why)}</p>
           <dl class="small muted"><dt>2세트</dt><dd>${esc(g.setText['2'])}</dd><dt>4세트</dt><dd>${esc(g.setText['4'])}</dd></dl>` : g.partial ? `<p><b>${esc(g.partial)} 2세트</b></p><p class="small">가진 장비로는 4세트를 맞출 수 없어 2세트만 맞췄어요.</p><dl class="small muted"><dt>2세트</dt><dd>${esc(data.equipment.sets[g.partial]['2'])}</dd></dl>` : '<p class="muted">맞출 수 있는 세트 없음</p>'}</div>
         <ul class="gear-items">${gearItem('무기', g.weapon, g.element)}${gearItem('옷', g.armor)}${gearItem('신발', g.boots)}${g.accs.map((a) => gearItem('장신구', a, g.element)).join('')}${emptySlots(g)}</ul></article>`;
-    }).join('')}</div>${miss.length ? `<p class="small muted">수집된 장비로 4세트를 못 맞춰 제외: ${esc(miss.map((m) => `${m.name}(${m.missing.join('·')} 없음)`).join(', '))}</p>` : ''}`;
+    }).join('')}</div>${miss.length ? `<p class="small muted">추천에서 뺀 세트 ${miss.length}개 ${tip(`모은 장비 자료로 4세트를 맞출 수 없어 뺐어요: ${miss.map((m) => `${m.name}(${m.missing.join('·')} 없음)`).join(', ')}`)}</p>` : ''}`;
   };
 
   // "없어요": 추천에 나온 캐릭터(딜러 제외)·키보를 그 자리에서 보유에서 뺀다.
   const dropBtn = (kind, id, name) => `<button type="button" class="link-btn drop" data-drop="${kind}:${esc(id)}" aria-label="${esc(`${name} 보유에서 지우기`)}">보유에서 지우기</button>`;
   const skipBtn = (kind, id, name) => `<button type="button" class="link-btn drop" data-skip="${kind}:${esc(id)}" aria-label="${esc(`${name} 추천에서 빼기`)}">추천에서 빼기</button>`;
   function renderDrawer() {
-    const foldKey = (d) => d.querySelector('summary').textContent;
+    const foldKey = (d) => t(d.querySelector('summary').textContent); // 다른 언어에서는 이미 옮겨진 글과 비교한다
     const folds = new Set([...$('drawer-body').querySelectorAll('details.fold[open]')].map(foldKey)); // 다시 그려도 펼침 유지
     const drop = step() === 'party';
     $('confirm').hidden = !drop;
@@ -1064,10 +1071,10 @@ async function main() {
         <div class="d-char">${portrait('char', c.id, c.name_ko, c.elements[0], 'round lg')}<b>${esc(ownedName(c, st.ownedChars))}</b><span class="small muted">${i + 1}번${i === 0 ? ' · 딜러' : ''}</span></div>
         <span class="d-kibo">${k ? portrait('kibo', k.id, k.name_ko, k.elements[0], 'square xs') : ''}<span>${k ? esc(ownedName(k, st.ownedKibo)) : '키보 없음'}</span></span>
         <span class="tags">${roleTags(i, cur).map(pill).join('')}</span></div>`;
-    }).join('')}</div>${cur.conditional ? '<p><em class="badge">규칙에 따라 달라짐</em> 각인 풀 규칙이 확인되지 않아 경우별로 계산했어요.</p>' : ''}
+    }).join('')}</div>${cur.conditional ? '<p>' + tipBadge('규칙에 따라 달라짐', '각인 풀 규칙이 확인되지 않아 경우별로 계산했어요.') + '</p>' : ''}
       <p class="row"><button type="button" id="drawer-base">${isBase(cur.slots) ? '비교 기준 해제' : '비교 기준으로 고정'}</button></p>
       ${drop ? `<details class="fold"><summary>동료·키보 빼기</summary>
-        <p class="hint">「추천에서 빼기」는 보유는 그대로 두고 추천에서만 빼요. 가지고 있지 않으면 「보유에서 지우기」를 누르세요.</p>
+        <p class="hint">이번 추천에서만 빼려면 「추천에서 빼기」, 가지고 있지 않으면 「보유에서 지우기」를 누르세요.</p>
         ${[...cur.slots.slice(1).map((s) => ['c', s.charId, charById.get(s.charId).name_ko]), ...cur.slots.filter((s) => s.kiboId).map((s) => ['k', s.kiboId, kiboById.get(s.kiboId).name_ko])]
           .map(([kind, id, name]) => `<div class="drop-row"><b>${esc(name)}</b>${skipBtn(kind, id, name)}${dropBtn(kind, id, name)}</div>`).join('')}</details>` : ''}
       ${baseOf() && !isBase(cur.slots) ? `<p class="cmp-line">${cmpLine(cur)}</p>` : ''}
@@ -1519,14 +1526,14 @@ async function main() {
     const v = partyValue(cur.slots, rank, est);
     const facts = [v == null ? '화력 비교값 없음' : `화력 비교값 ${rank.has(partyKey(cur.slots)) ? fmt(v) : `약 ${fmt(v)}(추정)`}`, `딜러 각인 ${marksText(cur.worst)}`, `파괴 역할 ${cur.hasBreak ? '있음' : '없음'}`, `회복 ${cur.hasHeal ? '있음' : '없음'}`];
     const members = cur.slots.map((x) => ({ name: charById.get(x.charId).name_ko, kibo: x.kiboId && kiboById.get(x.kiboId).name_ko }));
-    copy(partySummary({ purpose: st.purpose, members, facts, url: shareUrl() }), $('share-sum'), $('share-text'), '요약을');
+    copy(partySummary({ purpose: st.purpose, members, facts, url: shareUrl() }).split('\n').map(t).join('\n'), $('share-sum'), $('share-text'), '요약을');
   });
 
   // 편성 이미지: 1200×630 PNG. 캐릭터 그림은 허락받은 공식 그림이고, 키보는 이름만 쓴다(키보 그림은 출처가 없음).
   async function partyImage() {
     const W = 1200, H = 630, cv = Object.assign(document.createElement('canvas'), { width: W, height: H }), g = cv.getContext('2d');
     const font = (px, bold) => { g.font = `${bold ? 700 : 400} ${px}px ${getComputedStyle(document.body).fontFamily}`; };
-    const fit = (text, x, y, max, px, bold) => { do font(px, bold); while (g.measureText(text).width > max && --px > 14); g.fillText(text, x, y); };
+    const fit = (raw, x, y, max, px, bold) => { const text = t(raw); do font(px, bold); while (g.measureText(text).width > max && --px > 14); g.fillText(text, x, y); };
     g.fillStyle = '#22222b'; g.fillRect(0, 0, W, H);
     g.fillStyle = '#ffffff'; fit(`${charById.get(cur.slots[0].charId).name_ko} 파티 · ${st.purpose === 'boss' ? '보스전' : '필드'}`, 48, 76, 1100, 40, true);
     const v = partyValue(cur.slots, rank, est);
@@ -1545,7 +1552,7 @@ async function main() {
   }
   $('share-img').addEventListener('click', async () => {
     const blob = await partyImage(), a = document.createElement('a');
-    a.href = URL.createObjectURL(blob); a.download = `아주프-파티-${charById.get(cur.slots[0].charId).name_ko}.png`;
+    a.href = URL.createObjectURL(blob); a.download = `${t('아주프-파티')}-${t(charById.get(cur.slots[0].charId).name_ko)}.png`;
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
     say('편성 이미지를 저장했어요');
   });
@@ -1553,7 +1560,7 @@ async function main() {
   // 파티 저장·열기
   $('party-save').addEventListener('click', () => {
     if (!st.party || savedAt() >= 0) return;
-    if (savedFull(st.saved)) { say('30개까지 저장할 수 있어요.'); window.alert('파티는 30개까지 저장할 수 있어요. 안 쓰는 파티를 지운 뒤 저장해 주세요.'); return; }
+    if (savedFull(st.saved)) { say('30개까지 저장할 수 있어요.'); window.alert(t('파티는 30개까지 저장할 수 있어요. 안 쓰는 파티를 지운 뒤 저장해 주세요.')); return; }
     st.saved = [{ key: partyKey(st.party), purpose: st.purpose, name: '', memo: '' }, ...st.saved];
     persist(); renderSaved();
     $('saved-box').open = true;
@@ -1618,7 +1625,7 @@ async function main() {
     if (!f) return;
     const state = f.size < 1e6 ? readBackup(await f.text()) : null;
     if (!state) { $('backup-msg').textContent = '이 사이트에서 저장한 백업 파일이 아니에요. 바뀐 것은 없어요.'; return; }
-    if (!window.confirm(`백업에는 보유 캐릭터 ${state.ownedChars.length}명, 키보 ${state.ownedKibo.length}마리, 저장한 파티 ${Array.isArray(state.saved) ? state.saved.length : 0}개가 있어요. 지금 이 브라우저의 내용을 모두 바꿀까요?`)) return;
+    if (!window.confirm(t(`백업에는 보유 캐릭터 ${state.ownedChars.length}명, 키보 ${state.ownedKibo.length}마리, 저장한 파티 ${Array.isArray(state.saved) ? state.saved.length : 0}개가 있어요. 지금 이 브라우저의 내용을 모두 바꿀까요?`))) return;
     save(state);
     reloadClean();
   });
@@ -1626,7 +1633,7 @@ async function main() {
   $('owned-link').addEventListener('click', () => copy(`${location.origin}${location.pathname}#${ownedHash(st, allChars, allKibo)}`, $('owned-link'), $('owned-url'), '보유 목록 링크를'));
   $('guest-exit').addEventListener('click', reloadClean);
   $('guest-save').addEventListener('click', () => {
-    if (!window.confirm('내 보유 목록, 키운 캐릭터 표시, 조율 단계를 지금 보는 목록으로 바꿀까요? 저장한 파티는 그대로 있어요.')) return;
+    if (!window.confirm(t('내 보유 목록, 키운 캐릭터 표시, 조율 단계를 지금 보는 목록으로 바꿀까요? 저장한 파티는 그대로 있어요.'))) return;
     const { ownedChars, ownedKibo, grown, constellation } = st;
     save({ ...load(), ownedChars, ownedKibo, grown, constellation });
     reloadClean();
@@ -1668,6 +1675,7 @@ async function main() {
   $('team').addEventListener('click', (e) => { if (e.target.closest('[data-board]')) { ui.board = true; refresh(); $('board-title').focus(); } });
 
   const showBadLink = () => {
+    if (needOwn != null) { $('meta').insertAdjacentHTML('afterend', `<p class="note-bar" role="status"><span><b>${esc(charById.get(needOwn).name_ko)}</b> 캐릭터는 보유 목록에 없어요. 「내 캐릭터 고르기」에서 고른 뒤 쓸 수 있어요.</span></p>`); needOwn = null; }
     $('link-error')?.remove();
     if (linkState === 'bad') $('meta').insertAdjacentHTML('afterend', `<p id="link-error" class="error" role="alert">${BAD_LINK}</p>`);
   };

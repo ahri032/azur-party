@@ -6,13 +6,24 @@
   <meta name="theme-color" content="#161618">
   <meta name="color-scheme" content="light dark">
   <script src="theme.js"></script>
+  <script src="i18n.js"></script>
   <title>DPS 계산기 · 아주프 파티 도우미</title>
   <meta name="description" content="아주르 프로밀리아 파티별 화력 비교값과 피해 내역, 계산 가정을 봅니다.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:title" content="DPS 계산기 · 아주프 파티 도우미">
   <meta property="og:description" content="아주르 프로밀리아 파티별 화력 비교값과 피해 내역, 계산 가정을 봅니다.">
+  <meta property="og:site_name" content="아주프 파티 도우미">
+  <meta property="og:url" content="https://ahri032.github.io/azur-party/dps.html">
+  <meta property="og:image" content="https://ahri032.github.io/azur-party/img/app/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="아주프 파티 도우미: 파티 추천과 화력 비교">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://ahri032.github.io/azur-party/dps.html">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/app/180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,13 +34,21 @@
       <nav class="sidenav" aria-label="메뉴">
         <a class="nav-item" href="builder.html">파티 빌더</a>
         <a class="nav-item" href="dps.html" aria-current="page">DPS 계산기</a>
+        <a class="nav-item" href="dex.html">도감</a>
         <a class="nav-item" href="how.html">계산 방법</a>
       </nav>
-      <select id="theme" class="theme-select" aria-label="화면 테마">
-        <option value="system">테마: 시스템</option>
-        <option value="light">테마: 라이트</option>
-        <option value="dark">테마: 다크</option>
-      </select>
+      <div class="top-tools">
+        <button id="find-open" type="button" class="find-btn" aria-label="전체 검색" aria-keyshortcuts="Control+K"><span class="find-word" aria-hidden="true">검색</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+        <select id="lang" class="theme-select lang-select" aria-label="언어 Language" data-no-i18n>
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+        </select>
+        <select id="theme" class="theme-select" aria-label="화면 테마">
+          <option value="system">테마: 시스템</option>
+          <option value="light">테마: 라이트</option>
+          <option value="dark">테마: 다크</option>
+        </select>
+      </div>
     </div>
   </header>
   <div class="shell">
@@ -37,16 +56,15 @@
       <noscript><p class="error">이 화면은 JavaScript로 데이터를 불러와요. 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
       <h1>DPS 계산기</h1>
       <p id="meta" class="meta"></p>
-      <p class="sub page-lead">미리 계산한 파티별 화력 비교값이에요. 예시마다 가정이 달라서 같은 묶음 안에서 비교해 주세요. <a href="sim.html">적·조율·장비·행동 순서를 바꿔 직접 계산하기</a></p>
+      <p class="sub page-lead">목록에서 파티를 고르면 피해 내역을 볼 수 있어요. <button type="button" class="tip" data-tip="미리 계산한 파티별 화력 비교값이에요. 예시마다 가정이 달라서 같은 묶음 안에서 비교해 주세요." aria-label="설명 보기"></button> <a href="sim.html">적·조율·장비·행동 순서를 바꿔 직접 계산하기</a></p>
       <div id="dps" class="dps">
         <div class="sc-window">
           <nav id="sc-list" class="panel sc-list" aria-labelledby="sc-list-title" data-scroll-reveal>
-            <h2 id="sc-list-title" tabindex="-1">계산 예시</h2>
+            <div class="tip-head"><h2 id="sc-list-title" tabindex="-1">계산 예시</h2> <button type="button" id="sc-scale" class="tip" data-tip="막대는 각 묶음의 가장 높은 값을 기준으로 표시해요." aria-label="막대 보는 법" hidden></button></div>
             <div id="sc-tools" class="sc-tools" hidden>
               <label>정렬 <select id="sc-sort"><option value="group">묶음별</option><option value="value">값 높은 순</option></select></label>
               <label>메인 딜러 <select id="sc-dealer"><option value="">전체</option></select></label>
             </div>
-            <p id="sc-scale" class="hint" hidden>막대는 각 묶음의 가장 높은 값을 기준으로 표시해요.</p>
             <div id="sc-body" role="region" aria-label="시나리오 목록"><p class="muted loading" role="status">불러오는 중…</p></div>
           </nav>
         </div>

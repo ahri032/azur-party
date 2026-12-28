@@ -6,13 +6,24 @@
   <meta name="theme-color" content="#161618">
   <meta name="color-scheme" content="light dark">
   <script src="theme.js"></script>
+  <script src="i18n.js"></script>
   <title>계산 방법 · 아주프 파티 도우미</title>
   <meta name="description" content="아주프 파티 도우미의 추천 순서, 각인 규칙, 공통 가정과 데이터 한계를 설명합니다.">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="ko_KR">
   <meta property="og:title" content="계산 방법 · 아주프 파티 도우미">
   <meta property="og:description" content="아주프 파티 도우미의 추천 순서, 각인 규칙, 공통 가정과 데이터 한계를 설명합니다.">
+  <meta property="og:site_name" content="아주프 파티 도우미">
+  <meta property="og:url" content="https://ahri032.github.io/azur-party/how.html">
+  <meta property="og:image" content="https://ahri032.github.io/azur-party/img/app/preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="아주프 파티 도우미: 파티 추천과 화력 비교">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://ahri032.github.io/azur-party/how.html">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/app/180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -23,13 +34,21 @@
       <nav class="sidenav" aria-label="메뉴">
         <a class="nav-item" href="builder.html">파티 빌더</a>
         <a class="nav-item" href="dps.html">DPS 계산기</a>
+        <a class="nav-item" href="dex.html">도감</a>
         <a class="nav-item" href="how.html" aria-current="page">계산 방법</a>
       </nav>
-      <select id="theme" class="theme-select" aria-label="화면 테마">
-        <option value="system">테마: 시스템</option>
-        <option value="light">테마: 라이트</option>
-        <option value="dark">테마: 다크</option>
-      </select>
+      <div class="top-tools">
+        <button id="find-open" type="button" class="find-btn" aria-label="전체 검색" aria-keyshortcuts="Control+K"><span class="find-word" aria-hidden="true">검색</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+        <select id="lang" class="theme-select lang-select" aria-label="언어 Language" data-no-i18n>
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+        </select>
+        <select id="theme" class="theme-select" aria-label="화면 테마">
+          <option value="system">테마: 시스템</option>
+          <option value="light">테마: 라이트</option>
+          <option value="dark">테마: 다크</option>
+        </select>
+      </div>
     </div>
   </header>
   <div class="shell">
@@ -75,7 +94,7 @@
             <p class="small muted">화력 비교값(추천 카드의 막대)은 아래 가정으로 계산했어요. 계산 예시마다 다른 가정은 DPS 계산기의 각 예시 안에 있어요.</p>
             <dl id="plain" class="terms"><dt class="muted">불러오는 중…</dt></dl>
             <details class="fold"><summary>계산 가정 원문 <span class="muted small">계산 모델이 남긴 자세한 기록</span></summary>
-            <ul id="assumptions"></ul></details>
+            <p class="hint ko-only-note">아래 자세한 기록은 한국어로만 있어요.</p><ul id="assumptions" lang="ko" data-no-i18n></ul></details>
           </section>
 
           <section aria-labelledby="h-terms" data-scroll-reveal>
@@ -132,9 +151,9 @@
     const li = (xs, empty) => (xs.length ? xs.map((x) => `<li>${x}</li>`).join('') : `<li class="muted">${empty}</li>`);
     const r = data?.rules ?? {};
     $('rules').innerHTML = li([
-      r.mark_pool && `각인 풀: ${r.mark_pool.value === 'party' ? '파티 공용' : r.mark_pool.value === 'individual' ? '캐릭터별' : '확인 안 됨 — 경우별로 계산'}${r.mark_pool.evidence?.length ? ` <span class="small muted">(${esc(r.mark_pool.evidence.join(' / '))})</span>` : ''}`,
+      r.mark_pool && `각인 풀: ${r.mark_pool.value === 'party' ? '파티 공용' : r.mark_pool.value === 'individual' ? '캐릭터별' : '확인 안 됨 — 경우별로 계산'}${r.mark_pool.evidence?.length ? ` <span class="small muted" lang="ko" data-no-i18n>(${esc(r.mark_pool.evidence.join(' / '))})</span>` : ''}`,
       r.mark_cap && `각인 상한: ${r.mark_cap.value == null ? '확인 안 됨 — 개수를 자르지 않고 계산' : `${esc(r.mark_cap.value)}개`}`,
-      r.disorder_overflow_at && `실서 초과: 같은 속성 ${esc(r.disorder_overflow_at.value)}개${r.disorder_overflow_at.evidence?.length ? ` <span class="small muted">(${esc(r.disorder_overflow_at.evidence.join(' / '))})</span>` : ''}`,
+      r.disorder_overflow_at && `실서 초과: 같은 속성 ${esc(r.disorder_overflow_at.value)}개${r.disorder_overflow_at.evidence?.length ? ` <span class="small muted" lang="ko" data-no-i18n>(${esc(r.disorder_overflow_at.evidence.join(' / '))})</span>` : ''}`,
     ].filter(Boolean), '규칙 데이터를 불러오지 못했어요.');
     $('plain').innerHTML = rank?.plain ? rank.plain.items.map((x) => `<dt>${esc(x.head)}</dt><dd>${esc(x.text)}</dd>`).join('') : '<dt class="muted">공통 가정을 불러오지 못했어요.</dt>';
     $('assumptions').innerHTML = li((Array.isArray(rank?.assumptions) ? rank.assumptions : []).map(esc), '공통 가정을 불러오지 못했어요.');
