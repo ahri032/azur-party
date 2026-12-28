@@ -58,8 +58,8 @@
       <p id="meta" class="meta"></p>
       <p id="status" class="vh" role="status"></p>
       <ol id="steps" class="steps" aria-label="진행 단계"></ol>
-      <p id="owned-note" class="note-bar" hidden><span>가진 캐릭터·키보를 고르면 그 안에서만 추천해요. <button type="button" class="tip" data-tip="고르기 전에는 캐릭터·키보를 모두 가진 것으로 계산해요." aria-label="설명 보기"></button>
-        <button id="owned-note-edit" type="button" class="link-btn">내 캐릭터 고르기</button></span>
+      <p id="owned-note" class="note-bar" hidden><span>키운 캐릭터와 키보를 고르면 그 안에서만 추천해요. <button type="button" class="tip" data-tip="고르기 전에는 모든 캐릭터와 키보를 쓸 수 있는 것으로 계산해요." aria-label="설명 보기"></button>
+        <button id="owned-note-edit" type="button" class="link-btn">키운 캐릭터·키보 고르기</button></span>
         <button id="owned-note-close" type="button" class="icon-btn" aria-label="안내 닫기">✕</button></p>
       <div id="guest-bar" class="note-bar" hidden><span><b>공유받은 보유 목록으로 보는 중이에요.</b> <span id="guest-count"></span> 내 목록은 그대로 있어요.
         <button id="guest-save" type="button" class="link-btn">내 목록으로 저장</button> <button id="guest-exit" type="button" class="link-btn">내 목록으로 돌아가기</button></span></div>
@@ -88,6 +88,11 @@
             <div id="b-cls" class="chips" role="group" aria-label="딜러 직업 필터"></div>
           </div>
           <div id="board-tiles" class="board-tiles"></div>
+          <div id="board-kibo" class="board-kibo" hidden>
+            <input id="board-kibo-q" name="board-kibo-q" type="search" placeholder="예: 싹이닭, 12A…" aria-label="키보 이름·도감 키 검색" autocomplete="off" spellcheck="false">
+            <div id="b-kel" class="chips" role="group" aria-label="키보 속성 필터"></div>
+            <div id="board-kibo-tiles" class="tiles"></div>
+          </div>
           <details id="multi" class="fold free">
             <summary>여러 파티 겹치지 않게 짜기</summary>
             <p class="hint">파티마다 쓸 메인 딜러를 2~3명 고르고 「파티 짜기」를 누르세요. <button type="button" class="tip" data-tip="같은 캐릭터가 두 파티에 들어가지 않게 짜요. 딜러 순서를 바꿔 가며 앞 파티부터 가장 좋은 편성을 골라요. 모든 조합을 다 비교하지는 않아서 더 좋은 편성이 있을 수 있어요." aria-label="설명 보기"></button></p>
@@ -117,11 +122,11 @@
         </section>
 
         <aside class="panel picker" aria-labelledby="picker-title">
-          <h2 id="picker-title">보유 캐릭터·키보 관리</h2>
+          <h2 id="picker-title">캐릭터·키보 관리</h2>
           <div class="picker-head">
             <div class="tabs" role="tablist" aria-label="고르기 종류">
               <button type="button" role="tab" id="tab-char" aria-selected="true" aria-controls="pane-char">캐릭터</button>
-              <button type="button" role="tab" id="tab-kibo" aria-selected="false" aria-controls="pane-kibo">키보</button>
+              <button type="button" role="tab" id="tab-kibo" aria-selected="false" aria-controls="pane-kibo">키운 키보</button>
             </div>
             <span id="owned-count" class="small muted"></span>
           </div>
@@ -157,13 +162,13 @@
               <p class="filter-label">속성</p>
               <div id="f-kel" class="chips" role="group" aria-label="키보 속성 필터"></div>
             </details>
-            <div class="row"><button id="all-kibo" type="button">키보 전체 선택</button><button id="none-kibo" type="button">키보 전체 해제</button></div>
-            <p class="hint">타일을 누르면 보유 여부가 바뀌어요. <button type="button" class="tip" data-tip="흐린 타일은 가지고 있지 않은 키보예요." aria-label="설명 보기"></button></p>
+            <div class="row"><button id="none-kibo" type="button">키보 전체 해제</button></div>
+            <p class="hint">키운 키보를 모두 누르세요. <button type="button" class="tip" data-tip="하나도 고르지 않으면 모든 키보로 추천해요." aria-label="설명 보기"></button></p>
             <div class="tile-window"><div id="kibo-tiles" class="tiles"></div></div>
           </div>
           <details id="backup" class="fold">
             <summary>백업·공유</summary>
-            <p class="hint">기기를 바꾸기 전에 백업 파일을 저장하고, 새 기기에서 불러오세요. <button type="button" class="tip" data-tip="보유 목록과 저장한 파티는 이 브라우저에만 남아요. 보유 목록 링크에는 보유 캐릭터·키보, 키운 캐릭터 표시, 조율 단계만 들어가요." aria-label="설명 보기"></button></p>
+            <p class="hint">기기를 바꾸기 전에 백업 파일을 저장하고, 새 기기에서 불러오세요. <button type="button" class="tip" data-tip="보유 목록과 저장한 파티는 이 브라우저에만 남아요. 보유 목록 링크에는 보유 캐릭터, 키운 캐릭터와 키보 표시, 조율 단계만 들어가요." aria-label="설명 보기"></button></p>
             <div class="row">
               <button id="backup-save" type="button">백업 파일 저장</button>
               <button id="backup-load" type="button">백업 불러오기</button>

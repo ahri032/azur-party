@@ -17,12 +17,21 @@
     if (url.href === location.href) location.reload();
   };
   const I18N = window.I18N = { lang, langs: LANGS, set, t: (s) => s, missing: new Set() };
-  if (lang === 'ko') return;
   root.lang = lang;
-  root.dataset.langWait = ''; // 사전이 오기 전에 한국어가 번쩍이지 않게 한다. 못 받아도 3초 뒤에는 보여 준다.
+  if (lang !== 'ko') root.dataset.langWait = ''; // 사전이 오기 전에 한국어가 번쩍이지 않게 한다. 못 받아도 3초 뒤에는 보여 준다.
   const show = () => delete root.dataset.langWait;
   setTimeout(show, 3000);
 
+  // 한국어 화면: 처음 보는 사람도 알 수 있게 스킬 이름을 PC 기본 조작 키로 보여 준다(사용자 2026-12-28).
+  // 자료·코드·영어 사전의 원문은 게임 속 이름 그대로 둔다. 키: Q 키보 특수, E 액티브, R 궁극기.
+  const JOSA = { 가: '이', 를: '을', 는: '은', 와: '과' };
+  const TERMS = [[/성명기([가를는와](?![가-힣]))?/g, 'E스킬'], [/성결기([가를는와](?![가-힣]))?/g, 'R스킬'], [/성휴기([가를는와](?![가-힣]))?/g, '교대 스킬'],
+    [/(입장|퇴장) 교대기([가를는와](?![가-힣]))?/g, '$1 교대 스킬'], [/특수기 계수/g, 'Q스킬 계수'], [/키보 특수기([가를는와](?![가-힣]))?/g, '키보 Q스킬'],
+    [/(?<![가-힣])성사(?=[가를는와의](?![가-힣])|(?![가-힣]))/g, '패시브'], [/(?<=^\s*|[가-힣A-Za-z)] )특수(?=\s*$| \d|\)| →| 뒤로| 앞으로| 패시브)/g, 'Q스킬']];
+  const terms = (s) => TERMS.reduce((x, [re, to]) => x.replace(re, (m, a, b) => {
+    const place = to.includes('$1') ? a : '', josa = to.includes('$1') ? b : a;
+    return to.replace('$1', place) + (typeof josa === 'string' && JOSA[josa] ? JOSA[josa] : '');
+  }), s);
   const HANGUL = /[가-힣]/;
   const ATTRS = ['aria-label', 'title', 'placeholder', 'alt', 'data-tip', 'label', 'content'];
   const UNIT = /^(?:번|개|명|위|초|성|조율|단|중첩)/; // 이 앞자리는 숫자만 받는다("번개"를 "번" + "개"로 읽지 않게)
@@ -79,7 +88,7 @@
     };
     return (s) => { const v = tr(s); if (HANGUL.test(v)) I18N.missing.add(s.trim()); return v; };
   }
-  const skip = (el) => el?.closest?.('[data-no-i18n], script, style, noscript, textarea');
+  const skip = (el) => el?.closest?.(`${lang === 'ko' ? '[data-no-terms]' : '[data-no-i18n]'}, script, style, noscript, textarea`);
   const doText = (n) => { if (HANGUL.test(n.data) && !skip(n.parentElement)) { const v = I18N.t(n.data); if (v !== n.data) n.data = v; } };
   const doAttrs = (el) => { for (const a of ATTRS) { const v = el.getAttribute(a); if (v && HANGUL.test(v) && !skip(el)) { const to = I18N.t(v); if (to !== v) el.setAttribute(a, to); } } };
   const walk = (node) => {
@@ -89,8 +98,7 @@
     const w = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
     while (w.nextNode()) if (w.currentNode.nodeType === 3) doText(w.currentNode); else doAttrs(w.currentNode);
   };
-  I18N.ready = fetch(`lang/${lang}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then((dict) => {
-    I18N.t = build(dict);
+  const watch = () => {
     walk(root);
     new MutationObserver((list) => {
       for (const m of list) {
@@ -99,5 +107,10 @@
         else doAttrs(m.target);
       }
     }).observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  };
+  if (lang === 'ko') { I18N.t = terms; I18N.ready = Promise.resolve(); watch(); return; }
+  I18N.ready = fetch(`lang/${lang}.json`).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); }).then((dict) => {
+    I18N.t = build(dict);
+    watch();
   }).catch((err) => console.error('번역을 불러오지 못했어요', err)).finally(show);
 })();

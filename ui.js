@@ -46,7 +46,7 @@ export function portrait(kind, id, name, el, shape, eager = false) {
 // 각인 태그: 속성 색 마름모 + 글자. 동료 공급과 딜러 소모가 이어지면(공급·…) 강조.
 const pill = ({ t, el }) => `<span class="${cls('tag', t.includes('공급·') && 'match')}"><i class="${esc(`gem el-${el ?? 'none'}`)}" aria-hidden="true"></i>${esc(t)}</span>`;
 
-// 맨 위 한 줄: 데이터 기준일 · 계산 모델 버전·생성일. 데이터가 계산보다 새로우면 알린다.
+// 맨 위 한 줄: 데이터 기준일 · 계산 모델 버전·생성일.
 export function dateInSeoul(timestamp) {
   const date = new Date(timestamp ?? '');
   if (Number.isNaN(date.getTime())) return null;
@@ -55,18 +55,13 @@ export function dateInSeoul(timestamp) {
   }).formatToParts(date);
   return fields.filter(({ type }) => type !== 'literal').map(({ value }) => value).join('-');
 }
-export function calcFreshnessWarning(version, day) {
-  return version && day && version > day ? '데이터가 계산보다 새로워요. 화력 비교값은 이전 데이터 기준이에요.' : '';
-}
 // 예시 묶음 이름을 화면용으로 바꾼다. 데이터(dps.json)는 그대로 둔다.
 export const groupName = (g) => String(g ?? '').replace(' 자동 시나리오 (시제품)', ' 파티');
 export function renderMeta(el, version, calc) {
   if (!el) return;
   const day = dateInSeoul(calc?.generated);
   const labels = [version && `데이터 기준일 <time>${esc(version)}</time>`, calc?.meter && `계산 모델 <code translate="no">${esc(String(calc.meter).slice(0, 7))}</code>${day ? ` (<time>${esc(day)}</time> 계산)` : ''}`];
-  const warning = calcFreshnessWarning(version, day);
-  el.innerHTML = `<span class="meta-labels">${labels.filter(Boolean).map((label) => `<span>${label}</span>`).join('')}</span><a href="how.html#data">데이터 정보</a>`
-    + (warning ? ` <strong class="warn">${esc(warning)}</strong>` : '');
+  el.innerHTML = `<span class="meta-labels">${labels.filter(Boolean).map((label) => `<span>${label}</span>`).join('')}</span><a href="how.html#data">데이터 정보</a>`;
 }
 export function renderCredits(el, version) {
   el.innerHTML = `데이터: BWiki(캐릭터 스킬), 아카라이브 키보 스킬 도감 작성자(키보), 나무위키(CC BY-NC-SA 2.0 KR), azurpromiliadb.com(속성·직업)${version ? ` · 기준일 ${esc(version)}` : ''}. 팬 제작 비공식 도구예요.<br>비영리 목적으로만 이용할 수 있어요. 영리 목적으로는 이용할 수 없어요. <a href="how.html#license">이용 조건</a> · <a href="news.html">업데이트 내역</a> · <a href="news.html#report">오류 제보</a>`;
@@ -140,9 +135,11 @@ async function main() {
   const saved = load();
   const charById = new Map(data.characters.map((c) => [c.id, c]));
   const kiboById = new Map(data.kibo.map((k) => [k.id, k]));
+  const cleanKibo = (list) => { const ids = Array.isArray(list) ? [...new Set(list)].filter((id) => kiboById.has(id)) : []; return ids.length ? ids : [...kiboById.keys()]; };
   const st = {
     ownedChars: Array.isArray(saved.ownedChars) ? [...new Set(saved.ownedChars)].filter((id) => charById.has(id)) : [...charById.keys()],
-    ownedKibo: Array.isArray(saved.ownedKibo) ? [...new Set(saved.ownedKibo)].filter((id) => kiboById.has(id)) : [...kiboById.keys()],
+    // 추천에 쓸 키보 = 키운 키보. 아직 고르지 않았으면 전부(저장·링크·백업 형식은 예전 「보유 키보」 그대로).
+    ownedKibo: cleanKibo(saved.ownedKibo),
     dealerId: null,
     mates: [null, null], // 2·3번 칸에 직접 넣은 동료. 둘 다 있으면 키보만 추천
     purpose: saved.purpose === 'field' ? 'field' : 'boss',
@@ -187,7 +184,7 @@ async function main() {
   const sharedOwned = parseOwned(shared, allChars, allKibo);
   if (sharedOwned) {
     guest = ownedHash(sharedOwned, allChars, allKibo);
-    Object.assign(st, sharedOwned, { dealerId: null, mates: [null, null], party: null, base: null, skipChars: [], skipKibo: [], saved: [] });
+    Object.assign(st, sharedOwned, { ownedKibo: cleanKibo(sharedOwned.ownedKibo), dealerId: null, mates: [null, null], party: null, base: null, skipChars: [], skipKibo: [], saved: [] });
     st.grownOnly = false;
     setData();
   }
@@ -211,7 +208,7 @@ async function main() {
   let cards = [];
   let selIdx = -1;
   let cur = null; // 편성 칸에 올라간 카드(키보를 바꾸면 다시 평가한 결과)
-  const ui = { edit: null, pick: 0, board: needOwn != null, mark: false }; // 화면 전용. mark: 선택판에서 키운 캐릭터 표시 중. edit: 직접 편집(manual) 또는 키보 탭에서 시작한 편집(tab)
+  const ui = { edit: null, pick: 0, board: needOwn != null, mark: false }; // 화면 전용. mark: 선택판에서 키운 것 표시 중('char' 캐릭터, 'kibo' 키보). edit: 직접 편집(manual) 또는 키보 탭에서 시작한 편집(tab)
   const flt = { el: 'all', cls: 'all', kel: 'all', keff: '', bel: 'all', bcls: 'all' }; // b로 시작하면 딜러 선택판
   const partyHash = () => `#p=${encodeURIComponent(partyKey(st.party))}&m=${st.purpose}`;
   const shareUrl = () => location.origin + location.pathname + location.search + (st.party ? partyHash() : '');
@@ -232,6 +229,10 @@ async function main() {
   const grownChars = () => st.ownedChars.filter((id) => isGrown(id) && !st.skipChars.includes(id));
   const grownOnly = () => st.grownOnly && st.grown.some(isGrown);
   const usableChars = () => st.ownedChars.filter((id) => !st.skipChars.includes(id) && (!grownOnly() || isGrown(id) || st.mates.includes(id)));
+  const kiboPicked = () => st.ownedKibo.length < kiboById.size; // 키운 키보를 골랐는지. 고르기 전에는 전부 쓴다
+  const isGrownKibo = (id) => kiboPicked() && st.ownedKibo.includes(id);
+  // 처음 고르면 그 키보만 남기고, 마지막 하나를 빼면 고르기 전(전부)으로 돌아간다.
+  const toggleKibo = (id) => { st.ownedKibo = cleanKibo(!kiboPicked() ? [id] : st.ownedKibo.includes(id) ? st.ownedKibo.filter((x) => x !== id) : [...st.ownedKibo, id]); };
   const usableKibo = () => st.ownedKibo.filter((id) => !st.skipKibo.includes(id));
   const bothFixed = () => st.mates.every((x) => x != null);
 
@@ -308,6 +309,13 @@ async function main() {
     for (const x of [...kiboFx.values()].flat()) groups.get(x.group).set(x.key, (groups.get(x.group).get(x.key) ?? 0) + 1);
     $('kibo-effect').innerHTML = `<option value="">전체</option>${[...groups].map(([g, m]) => `<optgroup label="${g}">${[...m].map(([key, n]) => `<option value="${esc(key)}">${esc(kiboEffectName.get(key))} (${n})</option>`).join('')}</optgroup>`).join('')}`;
   }
+  // 키운 키보를 고르는 타일. 오른쪽 패널과 선택판이 같이 쓴다.
+  const kiboTiles = (q) => data.kibo.filter((k) => (!q || nameScore(k.name_ko, q) != null || k.id.toUpperCase() === q.toUpperCase())
+      && (flt.kel === 'all' || (k.elements.length ? k.elements : ['none']).includes(flt.kel)) && (!flt.keff || kiboEffect(k.id))).map((k) => {
+    const on = isGrownKibo(k.id), who = flt.keff ? kiboEffect(k.id).who.join('·') : '';
+    return `<button type="button" class="${cls('tile', on && 'on')}" data-k="${esc(k.id)}" aria-pressed="${on}" aria-label="${esc(`${k.name_ko} (${k.id})${who ? `, 받는 쪽: ${who}` : ''}`)}">
+        ${portrait('kibo', k.id, k.name_ko, k.elements[0], 'square')}<span class="tile-name">${esc(k.name_ko)}</span><small class="tile-key">${esc(who || k.id)}</small></button>`;
+  }).join('') || '<p class="muted">맞는 키보가 없어요.</p>';
   function renderPicker() {
     const charFilters = [flt.el !== 'all' && elName(flt.el), CLASSES[flt.cls]].filter(Boolean);
     setText($('char-filter-summary'), ['캐릭터 필터', ...charFilters].join(' · '));
@@ -315,10 +323,10 @@ async function main() {
     const stage = step();
     const mate = pickingMate();
     const idle = !ui.edit && !mate;
-    const title = mate ? `${ui.pick + 1}번 슬롯 · 동료` : '보유 캐릭터·키보 관리';
+    const title = mate ? `${ui.pick + 1}번 슬롯 · 동료` : '캐릭터·키보 관리';
     setText($('picker-title'), title);
     setText($('sheet-title'), title);
-    $('owned-count').textContent = `보유 캐릭터 ${st.ownedChars.length} · 키보 ${st.ownedKibo.length}`;
+    $('owned-count').textContent = `보유 캐릭터 ${st.ownedChars.length} · 키운 키보 ${kiboPicked() ? st.ownedKibo.length : 0}`;
     setText($('edit-owned'), ui.edit ? '편집 완료' : '내 캐릭터 고르기'); // 글자가 바뀌므로 눌림 상태는 따로 알리지 않는다
     $('edit-owned').classList.toggle('on', Boolean(ui.edit));
     $('all-chars').hidden = !ui.edit; $('none-chars').hidden = !ui.edit;
@@ -343,13 +351,7 @@ async function main() {
         <span class="dots">${els.map((e) => `<i class="${esc(`dot el-${e}`)}"></i>`).join('')}</span>
         <span class="tile-name">${esc(c.name_ko)}</span></button>`;
     }).join('') || '<p class="muted">맞는 캐릭터가 없어요.</p>';
-    const kq = $('kibo-search').value.trim();
-    $('kibo-tiles').innerHTML = data.kibo.filter((k) => (!kq || k.name_ko.includes(kq) || k.id.toUpperCase() === kq.toUpperCase())
-      && (flt.kel === 'all' || (k.elements.length ? k.elements : ['none']).includes(flt.kel)) && (!flt.keff || kiboEffect(k.id))).map((k) => {
-      const owned = st.ownedKibo.includes(k.id), who = flt.keff ? kiboEffect(k.id).who.join('·') : '';
-      return `<button type="button" class="${cls('tile', owned ? 'on' : 'off')}" data-k="${esc(k.id)}" aria-pressed="${owned}" aria-label="${esc(`${k.name_ko} (${k.id})${who ? `, 받는 쪽: ${who}` : ''}${owned ? '' : ', 미보유'}`)}">
-        ${portrait('kibo', k.id, k.name_ko, k.elements[0], 'square')}<span class="tile-name">${esc(k.name_ko)}</span><small class="tile-key">${esc(who || k.id)}</small></button>`;
-    }).join('') || '<p class="muted">맞는 키보가 없어요.</p>';
+    $('kibo-tiles').innerHTML = kiboTiles($('kibo-search').value.trim());
     for (const [id, top] of tops) {
       const tiles = $(id);
       tiles.scrollTop = top;
@@ -380,11 +382,15 @@ async function main() {
     const ids = dealers.map((c) => c.id).filter(isGrown), marked = st.grown.filter(isGrown).length;
     const skipped = st.skipChars.length + st.skipKibo.length;
     const run = ++grownRun; // 새로 그리면 앞서 돌던 계산은 멈춘다
-    const button = `<button id="mark-grown" type="button" class="${cls(ui.mark && 'primary')}">${ui.mark ? '표시 완료' : marked ? '표시 바꾸기' : '키운 캐릭터 표시하기'}</button>`;
-    const box = (body) => { keepFocus(() => { $('grown').innerHTML = `<div class="grown-head"><h3>키운 캐릭터 파티</h3>${button}</div>${body}${skipped && ids.length && !ui.mark ? `<p class="hint">추천에서 뺀 ${skipped}개는 넣지 않았어요. 딜러를 고른 뒤 추천 목록 위에서 되돌릴 수 있어요.</p>` : ''}`; }); };
-    if (ui.mark) { box(`<p class="hint">서포터와 기본 지급 캐릭터까지, 키운 캐릭터를 아래에서 모두 누르고 「표시 완료」를 누르세요. 지금 ${marked}명을 표시했어요.</p>
-      <div class="row"><button type="button" data-mark-all="1">보이는 캐릭터 모두 표시</button><button type="button" data-mark-all="0">모두 해제</button></div>`); return; }
-    if (!marked) { box('<p class="hint">「키운 캐릭터 표시하기」를 눌러 표시해 두면, 그 캐릭터들만으로 짠 파티가 여기에 나와요.</p>'); return; }
+    const button = `<button id="mark-grown" type="button" class="${cls(ui.mark && 'primary')}">${ui.mark ? '표시 완료' : marked || kiboPicked() ? '표시 바꾸기' : '키운 캐릭터·키보 고르기'}</button>`;
+    const box = (body) => { keepFocus(() => { $('grown').innerHTML = `<div class="grown-head"><h3>키운 캐릭터·키보로 짠 파티</h3>${button}</div>${body}${skipped && ids.length && !ui.mark ? `<p class="hint">추천에서 뺀 ${skipped}개는 넣지 않았어요. 딜러를 고른 뒤 추천 목록 위에서 되돌릴 수 있어요.</p>` : ''}`; }); };
+    if (ui.mark) {
+      const kibo = ui.mark === 'kibo', part = (k, label, n) => `<button type="button" data-mark-part="${k}" aria-pressed="${ui.mark === k}" class="${cls('fchip', ui.mark === k && 'on')}">${label} ${n}</button>`;
+      box(`<div class="chips mark-parts" role="group" aria-label="무엇을 고를까요">${part('char', '캐릭터', marked)}${part('kibo', '키보', kiboPicked() ? st.ownedKibo.length : 0)}</div>
+      <p class="hint">${kibo ? `키운 키보를 모두 누르고 「표시 완료」를 누르세요. ${tip('유효 옵션이 붙은 반짝 키보처럼 실제로 키워서 쓰는 키보만 고르면 돼요. 하나도 고르지 않으면 모든 키보로 추천해요. 키보의 옵션 수치는 아직 계산에 들어가지 않아요.')}`
+    : `서포터와 기본 지급 캐릭터까지, 키운 캐릭터를 모두 누른 뒤 「키보」로 넘어가세요. ${tip('하나도 고르지 않으면 가진 캐릭터 전체로 추천해요.')}`}</p>
+      <div class="row">${kibo ? '' : '<button type="button" data-mark-all="1">보이는 캐릭터 모두 표시</button>'}<button type="button" data-mark-all="0">모두 해제</button></div>`); return; }
+    if (!marked) { box('<p class="hint">「키운 캐릭터·키보 고르기」를 눌러 골라 두면, 그 캐릭터와 키보만으로 짠 파티가 여기에 나와요.</p>'); return; }
     if (!ids.length) { box('<p class="hint">표시한 캐릭터 중에 메인 딜러로 쓸 캐릭터가 없어요. 「표시 바꾸기」에서 딜러도 골라 주세요.</p>'); return; }
     const pool = grownChars();
     const key = JSON.stringify([pool, usableKibo(), st.purpose, st.constellation, metaDone]);
@@ -398,9 +404,9 @@ async function main() {
       const rest = html.slice(GROWN_TOP);
       const valued = done && rows.some((r) => r.card && partyValue(r.card.slots, rank, est) != null);
       const count = metaDone ? ` ${ids.filter((id) => grownCards.has(id)).length}/${ids.length}` : '';
-      box(`${pool.length < 3 || !pool.some((id) => charById.get(id).dealer === false) ? '<p class="hint">동료도 표시한 캐릭터 안에서만 골라요. 키운 서포터나 기본 지급 캐릭터가 있으면 「표시 바꾸기」에서 함께 눌러 주세요.</p>' : ''}${done ? '' : `<p class="hint">파티 계산 중${count}</p>`}<ol class="grown-list">${html.slice(0, GROWN_TOP).join('')}</ol>
+      box(`${kiboPicked() && usableKibo().length < 3 ? '<p class="hint">키운 키보가 세 마리보다 적으면 키보 없는 칸이 생겨요. 「표시 바꾸기」에서 더 고를 수 있어요.</p>' : ''}${pool.length < 3 || !pool.some((id) => charById.get(id).dealer === false) ? '<p class="hint">동료도 표시한 캐릭터 안에서만 골라요. 키운 서포터나 기본 지급 캐릭터가 있으면 「표시 바꾸기」에서 함께 눌러 주세요.</p>' : ''}${done ? '' : `<p class="hint">파티 계산 중${count}</p>`}<ol class="grown-list">${html.slice(0, GROWN_TOP).join('')}</ol>
         ${rest.length ? `<details class="fold"${open ? ' open' : ''}><summary>키운 캐릭터 파티 ${rest.length}개 더</summary><ol class="grown-list" start="${GROWN_TOP + 1}">${rest.join('')}</ol></details>` : ''}
-        ${valued ? `<p class="hint">파티를 누르면 추천 목록으로 넘어가요. ${tip(`표시한 ${marked}명 안에서 메인 딜러마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.`)}</p>` : ''}`);
+        ${valued ? `<p class="hint">파티를 누르면 추천 목록으로 넘어가요. ${tip(`표시한 ${marked}명과 ${kiboPicked() ? '키운 키보' : '모든 키보'} 안에서 메인 딜러마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.`)}</p>` : ''}`);
       return done;
     };
     ids.forEach((id) => { if (metaDone) loadDealer(id); });
@@ -432,11 +438,21 @@ async function main() {
       ${card ? `<span class="grown-value">${card.short ? '<em class="badge pend">각인 부족</em>' : ''}${v == null ? '<span class="small muted">화력 계산 안 됨</span>'
         : `<span class="small muted">화력 비교값${est ? ` <em class="${cls('badge', !guess && 'measured')}">${guess ? '추정' : '측정'}</em>` : ''}</span><strong>${guess ? '약 ' : ''}${fmt(v)}</strong>`}</span>` : ''}</button></li>`;
   }
+  function renderBoardKibo() {
+    const top = $('board-kibo-tiles').scrollTop;
+    $('b-kel').innerHTML = $('f-kel').innerHTML;
+    $('board-kibo-tiles').innerHTML = kiboTiles($('board-kibo-q').value.trim());
+    $('board-kibo-tiles').scrollTop = top;
+  }
   let dealerTilesShown = false;
   function renderBoard() {
     renderGrown(); renderFree(); renderMulti();
     $('board-hint').hidden = ui.mark;
-    setText($('board-title'), ui.mark ? '키운 캐릭터를 모두 골라 주세요' : '누구를 메인 딜러로 쓸까요?');
+    const markKibo = ui.mark === 'kibo';
+    $('board-kibo').hidden = !markKibo;
+    document.querySelector('.board-filters').hidden = markKibo; $('board-tiles').hidden = markKibo;
+    if (markKibo) renderBoardKibo();
+    setText($('board-title'), markKibo ? '키운 키보를 모두 골라 주세요' : ui.mark ? '키운 캐릭터를 모두 골라 주세요' : '누구를 메인 딜러로 쓸까요?');
     for (const [id, what] of [['b-el', '속성'], ['b-cls', '직업']]) $(id).setAttribute('aria-label', `${ui.mark ? '캐릭터' : '딜러'} ${what} 필터`);
     // 고를 딜러가 있는 속성·직업만 칩으로 둔다.
     $('b-el').innerHTML = chipBtn('bel', 'all', '전체 속성') + [...Object.entries(KO_ELEMENT), ['none', '무']].filter(([e]) => boardChars().some((c) => (c.elements.length ? c.elements : ['none']).includes(e))).map(([e, ko]) => chipBtn('bel', e, ko, true)).join('');
@@ -484,7 +500,7 @@ async function main() {
   // 모바일 아래 막대: 지금 딜러·목적(누르면 고르기 시트) + 추천/장비로 이동
   function renderBar() {
     if (ui.mark) { // 타일이 길어 위의 「표시 완료」가 안 보이므로 아래 막대로도 끝낼 수 있게 한다
-      $('bar-pick').textContent = `${st.grown.filter(isGrown).length}명 표시 · 표시 완료`;
+      $('bar-pick').textContent = ui.mark === 'kibo' ? `키보 ${kiboPicked() ? st.ownedKibo.length : 0}마리 표시 · 표시 완료` : `${st.grown.filter(isGrown).length}명 표시 · 표시 완료`;
       $('bar-pick').removeAttribute('aria-haspopup');
       $('bar-jump').hidden = true;
       return;
@@ -531,6 +547,7 @@ async function main() {
   }
 
   const ownedName = (entry, ownedIds) => entry.name_ko + (ownedIds.includes(entry.id) ? '' : ' (미보유)');
+  const kiboLabel = (k) => k.name_ko + (st.ownedKibo.includes(k.id) ? '' : ' (안 키움)');
 
   // 공유 파티의 현재 키보도 표시하고, 다른 칸이 쓰는 진화 계열은 비활성화한다.
   function kiboOpts(card, idx) {
@@ -539,7 +556,7 @@ async function main() {
       .filter((k) => k.id === currentId || st.ownedKibo.includes(k.id))
       .map((k) => {
         const clashes = card.slots.some((slot, i) => i !== idx && slot.kiboId && kiboFamily(data, slot.kiboId) === kiboFamily(data, k.id));
-        return `<option value="${esc(k.id)}"${k.id === currentId ? ' selected' : ''}${clashes ? ' disabled' : ''}>${esc(ownedName(k, st.ownedKibo))}</option>`;
+        return `<option value="${esc(k.id)}"${k.id === currentId ? ' selected' : ''}${clashes ? ' disabled' : ''}>${esc(kiboLabel(k))}</option>`;
       }).join('');
   }
 
@@ -569,7 +586,7 @@ async function main() {
         ${foeTag(c.elements)}
         ${tags.length ? `<span class="tags">${tags.map(pill).join('')}</span>` : ''}</div>
         <div class="slot-kibo">${k ? portrait('kibo', k.id, k.name_ko, k.elements[0], 'square sm') : '<span class="pic square sm el-none" aria-hidden="true"><span class="ph">–</span></span>'}
-          <span class="kibo-name">${k ? `${esc(ownedName(k, st.ownedKibo))} ${foeTag(k.elements)}` : '키보 없음'}</span>
+          <span class="kibo-name">${k ? `${esc(kiboLabel(k))} ${foeTag(k.elements)}` : '키보 없음'}</span>
           ${cur ? `<select data-slot="${i}" aria-label="${i + 1}번 키보 바꾸기">${kiboOpts(cur, i)}</select>` : '<span class="small muted">추천 카드를 고르면 정해져요</span>'}
         </div></div>`;
     }).join('');
@@ -584,7 +601,7 @@ async function main() {
     return `<li class="${cls('lu', i === 0 && 'lu-dealer')}">${portrait('char', c.id, c.name_ko, c.elements[0], 'round')}
       <b class="lu-name">${esc(ownedName(c, st.ownedChars))}</b>
       <span class="lu-role">${c.elements.map(elName).join('·') || '무'} · ${i === 0 ? '딜러' : '동료'}</span>${foeTag(c.elements, true)}
-      <span class="lu-kibo">${k ? `${portrait('kibo', k.id, k.name_ko, k.elements[0], 'square xs')}<span class="lu-kibo-name">${esc(ownedName(k, st.ownedKibo))}</span>` : '<span class="muted">키보 없음</span>'}</span></li>`;
+      <span class="lu-kibo">${k ? `${portrait('kibo', k.id, k.name_ko, k.elements[0], 'square xs')}<span class="lu-kibo-name">${esc(kiboLabel(k))}</span>` : '<span class="muted">키보 없음</span>'}</span></li>`;
   }).join('')}</ol>`;
   // 대표값은 중간(또는 상한), 범위는 같은 입력으로 잰 하한과 상한.
   const rangeText = (key, v) => {
@@ -737,7 +754,7 @@ async function main() {
         return `<li class="recruit-row gain-row"><span class="rank">${i + 1}<span class="vh">위</span></span>${portrait('char', c.id, c.name_ko, c.elements[0], 'round', true)}<div><b>${esc(c.name_ko)}</b>${note ? `<span>${note}</span>` : ''}
           <span class="small muted">${names(card.slots.map((s) => s.charId))} / 키보 ${card.slots.map((s) => esc(s.kiboId ? kiboById.get(s.kiboId).name_ko : '없음')).join(' · ')}</span></div>${d && d.pct != null ? `<b class="recruit-gain ${d.pct >= 0.05 ? 'up' : d.pct <= -0.05 ? 'down' : ''}"><span class="small muted">화력</span> ${d.guess ? '약 ' : ''}${signed(d.pct)}</b>` : ''}</li>`;
       });
-      $('recruit-body').innerHTML = `<p class="hint">${esc(charById.get(st.dealerId).name_ko)}의 지금 1위 추천 파티와, 한 명을 새로 얻었을 때의 1위를 비교해요. ${tip('가진 키보만 쓰고, 새 캐릭터도 0조율로 똑같이 키웠다고 봐요. 순서는 추천과 같아서 회복 수단이 있으면 10%를 더해 정해요. 「추정」이 붙은 작은 차이는 실제와 반대일 수 있어요.')}</p>
+      $('recruit-body').innerHTML = `<p class="hint">${esc(charById.get(st.dealerId).name_ko)}의 지금 1위 추천 파티와, 한 명을 새로 얻었을 때의 1위를 비교해요. ${tip('키운 키보만 쓰고, 새 캐릭터도 0조율로 똑같이 키웠다고 봐요. 순서는 추천과 같아서 회복 수단이 있으면 10%를 더해 정해요. 「추정」이 붙은 작은 차이는 실제와 반대일 수 있어요.')}</p>
         ${rows.length ? `<ol class="grown-list">${rows.slice(0, 5).join('')}</ol>${rows.length > 5 ? `<details class="fold"><summary>${rows.length - 5}명 더</summary><ol class="grown-list" start="6">${rows.slice(5).join('')}</ol></details>` : ''}` : '<p>어떤 캐릭터를 얻어도 지금 1위 파티가 그대로예요.</p>'}
         ${rows.length && same.length ? `<p class="small muted">얻어도 1위 파티가 바뀌지 않는 캐릭터: ${names(same)}</p>` : ''}`;
       say(`새 캐릭터 비교 끝, 더 좋아지는 캐릭터 ${rows.length}명`);
@@ -826,7 +843,7 @@ async function main() {
   };
   function renderSaved() {
     $('guest-bar').hidden = !guest;
-    if (guest) $('guest-count').textContent = `캐릭터 ${st.ownedChars.length}명 · 키보 ${st.ownedKibo.length}마리.`;
+    if (guest) $('guest-count').textContent = `캐릭터 ${st.ownedChars.length}명 · 키운 키보 ${kiboPicked() ? st.ownedKibo.length : 0}마리.`;
     for (const id of ['party-save', 'backup']) $(id).hidden = Boolean(guest); // 저장되지 않는 동안에는 저장 조작을 숨긴다
     $('party-save').textContent = savedAt() >= 0 ? '✓ 저장됨' : '파티 저장';
     $('party-save').disabled = savedAt() >= 0;
@@ -877,7 +894,7 @@ async function main() {
       : st.mates.some((x) => x != null) ? '<p class="small muted">직접 넣은 동료는 고정하고 나머지 칸을 추천해요.</p>' : '';
     const isShort = cards.some((k) => k.short);
     const legend = rank.size && cards.length > 1 ? `<p class="small muted order-note">「상세 보기」를 눌러 파티를 정하면 장비 추천으로 넘어가요. ${tip(`${isShort || !A.needs.length ? '' : '메인 딜러의 각인을 모두 채우는 파티만 추천해요. '}순서: ${est ? `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값(「측정」이 없으면 「추정」)` : `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값`}. 회복 수단이 있는 파티는 값에 ${HEAL_BONUS * 100}%를 더해 비교해요.${cards.some((k) => k.measured) ? ' 「화력 측정 상위」는 추천 규칙 후보에는 없지만 각인을 모두 채우고 값이 더 높은 파티예요.' : ''}${cards.some((k) => k.pending) ? ' 「미검수」는 확인 중이라 계산에서 뺀 효과 수예요.' : ''}`, '추천 순서')}</p>` : '';
-    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${tip(`${bothFixed() ? '이 동료 둘과 가진 키보로는' : grownOnly() ? '키운 캐릭터와 가진 키보로는' : '가진 캐릭터·키보로는'} ${charById.get(st.dealerId).name_ko}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.`)}</p>` : '';
+    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${tip(`${bothFixed() ? '이 동료 둘과 지금 고른 키보로는' : grownOnly() ? '키운 캐릭터와 지금 고른 키보로는' : '가진 캐릭터와 지금 고른 키보로는'} ${charById.get(st.dealerId).name_ko}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.`)}</p>` : '';
     const failed = rankFailed ? '<p class="warn">화력 비교값을 불러오지 못해 각인·역할 판정으로만 정렬했어요. <button type="button" id="rank-retry" class="link-btn">다시 불러오기</button></p>' : '';
     if (!cards.length) { $('cards').innerHTML = `<p class="muted">${st.skipChars.length ? '추천에 쓸 동료가 모자라요. 위의 「추천에서 뺀 것」에서 되돌려 보세요.' : grownOnly() ? '키운 동료가 모자라요. 위의 「키운 캐릭터 안에서만 추천」을 끄거나, 딜러 단계의 「표시 바꾸기」에서 더 표시해 주세요.' : '보유 캐릭터가 2명 이상 더 필요해요.'}</p>`; return; }
     const many = cards.length > 1;
@@ -1032,7 +1049,7 @@ async function main() {
     if (key === freeKey) return;
     freeKey = key;
     const rows = sortGrown(leads.map((id) => ({ dealerId: id, card: partiesFor(id, [null, null], ids)[0] ?? null })).filter((r) => r.card), rank, est);
-    $('free-body').innerHTML = `<p class="hint">「이 파티로 보기」를 누르면 장비 추천까지 볼 수 있어요. ${tip(`뽑기 없이 얻는 ${ids.length}명만으로 만든 파티예요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 키보는 보유로 표시한 것 중에서 골라요.\n2026-12-23 기준이에요. 이벤트 캐릭터는 기간이 끝나면 못 받을 수 있으니, 없는 캐릭터는 보유에서 빼고 추천을 보세요.`)}</p>
+    $('free-body').innerHTML = `<p class="hint">「이 파티로 보기」를 누르면 장비 추천까지 볼 수 있어요. ${tip(`뽑기 없이 얻는 ${ids.length}명만으로 만든 파티예요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 키보는 키운 것으로 표시한 것 중에서 골라요. 표시하지 않았으면 전체에서 골라요.\n2026-12-23 기준이에요. 이벤트 캐릭터는 기간이 끝나면 못 받을 수 있으니, 없는 캐릭터는 보유에서 빼고 추천을 보세요.`)}</p>
       <p><b>기본 지급</b> ${FREE.filter(([, how]) => !how).map(([id]) => esc(charById.get(id).name_ko)).join(', ')}<br><b>이벤트 지급</b> ${FREE.filter(([, how]) => how).map(([id, how]) => `${esc(charById.get(id).name_ko)} <span class="small muted">${how}</span>`).join(', ')}</p>
       <ol class="grown-list">${rows.map(({ card }) => partyRow(card)).join('')}</ol>`;
   }
@@ -1049,7 +1066,7 @@ async function main() {
       return `<article class="gear" aria-labelledby="gn${esc(c.id)}">
         <div class="gear-who">${portrait('char', c.id, c.name_ko, c.elements[0], 'square')}<div><h4 id="gn${esc(c.id)}">${esc(ownedName(c, st.ownedChars))}</h4>
           <span class="small muted">${esc(g.label)} · 주 속성 ${elName(g.element)}</span>
-          <span class="small">키보 ${k ? esc(ownedName(k, st.ownedKibo)) : '없음'}</span></div></div>
+          <span class="small">키보 ${k ? esc(kiboLabel(k)) : '없음'}</span></div></div>
         <div class="gear-set">${g.set ? `<p><b>${esc(g.set)} 4세트</b></p><p class="small">${esc(g.why)}</p>
           <dl class="small muted"><dt>2세트</dt><dd>${esc(g.setText['2'])}</dd><dt>4세트</dt><dd>${esc(g.setText['4'])}</dd></dl>` : g.partial ? `<p><b>${esc(g.partial)} 2세트</b></p><p class="small">가진 장비로는 4세트를 맞출 수 없어 2세트만 맞췄어요.</p><dl class="small muted"><dt>2세트</dt><dd>${esc(data.equipment.sets[g.partial]['2'])}</dd></dl>` : '<p class="muted">맞출 수 있는 세트 없음</p>'}</div>
         <ul class="gear-items">${gearItem('무기', g.weapon, g.element)}${gearItem('옷', g.armor)}${gearItem('신발', g.boots)}${g.accs.map((a) => gearItem('장신구', a, g.element)).join('')}${emptySlots(g)}</ul></article>`;
@@ -1057,7 +1074,7 @@ async function main() {
   };
 
   // "없어요": 추천에 나온 캐릭터(딜러 제외)·키보를 그 자리에서 보유에서 뺀다.
-  const dropBtn = (kind, id, name) => `<button type="button" class="link-btn drop" data-drop="${kind}:${esc(id)}" aria-label="${esc(`${name} 보유에서 지우기`)}">보유에서 지우기</button>`;
+  const dropBtn = (kind, id, name) => (kind === 'k' ? !isGrownKibo(id) ? '' : `<button type="button" class="link-btn drop" data-drop="k:${esc(id)}" aria-label="${esc(`${name} 안 키움`)}">안 키움</button>` : `<button type="button" class="link-btn drop" data-drop="${kind}:${esc(id)}" aria-label="${esc(`${name} 보유에서 지우기`)}">보유에서 지우기</button>`);
   const skipBtn = (kind, id, name) => `<button type="button" class="link-btn drop" data-skip="${kind}:${esc(id)}" aria-label="${esc(`${name} 추천에서 빼기`)}">추천에서 빼기</button>`;
   function renderDrawer() {
     const foldKey = (d) => t(d.querySelector('summary').textContent); // 다른 언어에서는 이미 옮겨진 글과 비교한다
@@ -1069,12 +1086,12 @@ async function main() {
       const k = s.kiboId ? kiboById.get(s.kiboId) : null;
       return `<div class="d-mem">
         <div class="d-char">${portrait('char', c.id, c.name_ko, c.elements[0], 'round lg')}<b>${esc(ownedName(c, st.ownedChars))}</b><span class="small muted">${i + 1}번${i === 0 ? ' · 딜러' : ''}</span></div>
-        <span class="d-kibo">${k ? portrait('kibo', k.id, k.name_ko, k.elements[0], 'square xs') : ''}<span>${k ? esc(ownedName(k, st.ownedKibo)) : '키보 없음'}</span></span>
+        <span class="d-kibo">${k ? portrait('kibo', k.id, k.name_ko, k.elements[0], 'square xs') : ''}<span>${k ? esc(kiboLabel(k)) : '키보 없음'}</span></span>
         <span class="tags">${roleTags(i, cur).map(pill).join('')}</span></div>`;
     }).join('')}</div>${cur.conditional ? '<p>' + tipBadge('규칙에 따라 달라짐', '각인 풀 규칙이 확인되지 않아 경우별로 계산했어요.') + '</p>' : ''}
       <p class="row"><button type="button" id="drawer-base">${isBase(cur.slots) ? '비교 기준 해제' : '비교 기준으로 고정'}</button></p>
       ${drop ? `<details class="fold"><summary>동료·키보 빼기</summary>
-        <p class="hint">이번 추천에서만 빼려면 「추천에서 빼기」, 가지고 있지 않으면 「보유에서 지우기」를 누르세요.</p>
+        <p class="hint">이번 추천에서만 빼려면 「추천에서 빼기」, 없거나 키우지 않았으면 「보유에서 지우기」나 「안 키움」을 누르세요.</p>
         ${[...cur.slots.slice(1).map((s) => ['c', s.charId, charById.get(s.charId).name_ko]), ...cur.slots.filter((s) => s.kiboId).map((s) => ['k', s.kiboId, kiboById.get(s.kiboId).name_ko])]
           .map(([kind, id, name]) => `<div class="drop-row"><b>${esc(name)}</b>${skipBtn(kind, id, name)}${dropBtn(kind, id, name)}</div>`).join('')}</details>` : ''}
       ${baseOf() && !isBase(cur.slots) ? `<p class="cmp-line">${cmpLine(cur)}</p>` : ''}
@@ -1130,7 +1147,7 @@ async function main() {
     renderFilters(); renderPicker(); renderConst(); renderAnalysis(); renderSkips(); renderCards();
     if (st.party && A) cur = evaluateParty(data, st.party, A, { rules: data.rules, purpose: st.purpose });
     renderTeam(); renderStage();
-    $('owned-note').hidden = st.noteOff || grownOnly() || st.ownedChars.length < charById.size || st.ownedKibo.length < kiboById.size;
+    $('owned-note').hidden = st.noteOff || Boolean(ui.mark) || grownOnly() || st.ownedChars.length < charById.size || kiboPicked();
     $('undo').hidden = true;
   });
   // 딜러의 순위 도착: 추천 카드를 그린다. 장비 단계면 비교 줄과 열린 근거만 다시 그린다.
@@ -1238,32 +1255,49 @@ async function main() {
     ui.pick = 0; refresh();
     $('edit-owned').focus();
   });
+  // 고른 뒤 정한 파티에 목록 밖 키보가 남으면 파티를 풀지 먼저 묻는다.
+  const pickKibo = (id) => {
+    const before = st.ownedKibo;
+    toggleKibo(id);
+    if (st.party?.some((x) => x.kiboId && !st.ownedKibo.includes(x.kiboId))) {
+      if (!confirmPartyRelease()) { st.ownedKibo = before; return false; }
+      st.party = null;
+    }
+    refresh();
+    return true;
+  };
+  $('board-kibo-tiles').addEventListener('click', (e) => {
+    const id = e.target.closest('[data-k]')?.dataset.k;
+    if (id && pickKibo(id)) selectionFeedback(`#board-kibo-tiles [data-k="${CSS.escape(id)}"]`);
+  });
+  $('board-kibo-q').addEventListener('input', () => { renderBoardKibo(); say(`키보 ${tileCount('board-kibo-tiles')}개`); });
+  $('b-kel').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-kel]');
+    if (!b) return;
+    flt.kel = b.dataset.kel; renderKiboFilter(); renderPicker(); renderBoardKibo();
+    focusChip(`#b-kel [data-kel="${CSS.escape(flt.kel)}"]`);
+    say(`키보 ${tileCount('board-kibo-tiles')}개`);
+  });
   $('kibo-tiles').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]');
     if (!b) return;
     const id = b.dataset.k;
-    const owned = st.ownedKibo.includes(id);
-    if (owned && !releasePartyForOwnership((slot) => slot.kiboId === id)) return;
-    st.ownedKibo = owned ? st.ownedKibo.filter((x) => x !== id) : [...st.ownedKibo, id];
-    refresh();
+    if (!pickKibo(id)) return;
     selectionFeedback(`#kibo-tiles [data-k="${CSS.escape(id)}"]`);
   });
   $('all-chars').addEventListener('click', () => { st.ownedChars = data.characters.map((c) => c.id); refresh(); });
-  $('all-kibo').addEventListener('click', () => { st.ownedKibo = data.kibo.map((k) => k.id); refresh(); });
   $('none-chars').addEventListener('click', () => {
     if (!releasePartyForOwnership(() => true)) return;
     st.ownedChars = []; st.dealerId = null; st.mates = [null, null]; refresh(); say('보유 캐릭터를 모두 해제했어요');
   });
-  $('none-kibo').addEventListener('click', () => {
-    if (!releasePartyForOwnership((slot) => st.ownedKibo.includes(slot.kiboId))) return;
-    st.ownedKibo = []; refresh(); say('보유 키보를 모두 해제했어요');
-  });
+  const clearKibo = () => { st.ownedKibo = cleanKibo([]); refresh(); say('키운 키보를 모두 해제했어요. 모든 키보로 추천해요.'); };
+  $('none-kibo').addEventListener('click', clearKibo);
   $('f-kel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kel]');
     if (!b) return;
     const changed = flt.kel !== b.dataset.kel;
     flt.kel = b.dataset.kel; renderKiboFilter(); renderPicker(); say(`키보 ${tileCount('kibo-tiles')}개`);
-    focusChip(`[data-kel="${b.dataset.kel}"]`, changed);
+    focusChip(`#f-kel [data-kel="${b.dataset.kel}"]`, changed);
   });
   $('kibo-effect').addEventListener('change', (e) => { flt.keff = e.target.value; renderPicker(); say(`키보 ${tileCount('kibo-tiles')}개`); });
   function renderKiboFilter() {
@@ -1379,9 +1413,9 @@ async function main() {
     undoSnap = { ownedChars: st.ownedChars, ownedKibo: st.ownedKibo, mates: [...st.mates] };
     const name = kind === 'c' ? charById.get(+raw).name_ko : kiboById.get(raw).name_ko;
     if (kind === 'c') { st.ownedChars = st.ownedChars.filter((x) => x !== +raw); st.mates = st.mates.map((m) => (m === +raw ? null : m)); }
-    else st.ownedKibo = st.ownedKibo.filter((x) => x !== raw);
+    else toggleKibo(raw);
     refresh();
-    const msg = `${name}${objJosa(name)} 보유에서 뺐어요. 추천 ${cards.length}개로 다시 계산했어요.`;
+    const msg = `${name}${objJosa(name)} ${kind === 'c' ? '보유' : '키운 키보'}에서 뺐어요. 추천 ${cards.length}개로 다시 계산했어요.`;
     $('undo-msg').textContent = msg; $('undo').hidden = false;
     $('undo-btn').focus(); say(msg);
   });
@@ -1393,14 +1427,10 @@ async function main() {
   });
   $('owned-note-close').addEventListener('click', () => { st.noteOff = true; persist(); $('owned-note').hidden = true; $(stepTitle[step()]).focus(); }); // 지금 단계의 보이는 제목으로
   $('owned-note-edit').addEventListener('click', () => {
-    if ($('drawer').open) {
-      $('drawer').close();
-      document.querySelector('.picker').inert = false;
-    }
-    ui.edit = 'manual'; showTab('char'); renderPicker(); openSheet();
-    scrollToControl($('edit-owned'), 'center');
-    $('edit-owned').focus({ preventScroll: true });
-    say('내 캐릭터 고르는 중. 타일을 누르면 보유 여부가 바뀌어요.');
+    if ($('drawer').open) $('drawer').close();
+    ui.board = true; ui.pick = 0; endTabEdit();
+    if (!ui.mark) toggleMark();
+    $('board-title').focus();
   });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('drawer').open) $('drawer').close(); });
   $('drawer').addEventListener('close', () => {
@@ -1446,14 +1476,17 @@ async function main() {
     st.grownOnly = st.grown.some(isGrown);
   };
   const toggleMark = () => {
-    ui.mark = !ui.mark;
-    if (ui.mark) { flt.bel = 'all'; flt.bcls = 'all'; } // 가려진 캐릭터를 빠뜨리지 않게 전체로 시작한다
+    ui.mark = ui.mark ? false : 'char';
+    if (ui.mark) { flt.bel = 'all'; flt.bcls = 'all'; flt.kel = 'all'; flt.keff = ''; $('kibo-effect').value = ''; $('board-kibo-q').value = ''; renderKiboFilter(); } // 가려진 캐릭터를 빠뜨리지 않게 전체로 시작한다
     refresh(); clearMulti();
-    say(ui.mark ? '키운 캐릭터 표시 중. 타일을 누르면 표시가 바뀌어요.' : `키운 캐릭터 ${st.grown.filter(isGrown).length}명을 저장했어요.`);
+    say(ui.mark ? '키운 캐릭터 표시 중. 타일을 누르면 표시가 바뀌어요.' : `키운 캐릭터 ${st.grown.filter(isGrown).length}명, 키보 ${kiboPicked() ? st.ownedKibo.length : 0}마리를 저장했어요.`);
   };
   $('grown').addEventListener('click', (e) => {
     if (e.target.closest('#mark-grown')) { toggleMark(); return; }
+    const part = e.target.closest('[data-mark-part]')?.dataset.markPart;
+    if (part) { ui.mark = part; renderBoard(); renderBar(); document.querySelector(`[data-mark-part="${part}"]`).focus(); return; }
     const all = e.target.closest('[data-mark-all]')?.dataset.markAll;
+    if (all && ui.mark === 'kibo') { clearKibo(); document.querySelector('[data-mark-all]').focus(); return; }
     if (all) {
       setGrown(all === '1' ? boardShown().map((c) => c.id) : [...st.grown], all === '1');
       persist(); renderBoard(); renderBar();
@@ -1625,7 +1658,7 @@ async function main() {
     if (!f) return;
     const state = f.size < 1e6 ? readBackup(await f.text()) : null;
     if (!state) { $('backup-msg').textContent = '이 사이트에서 저장한 백업 파일이 아니에요. 바뀐 것은 없어요.'; return; }
-    if (!window.confirm(t(`백업에는 보유 캐릭터 ${state.ownedChars.length}명, 키보 ${state.ownedKibo.length}마리, 저장한 파티 ${Array.isArray(state.saved) ? state.saved.length : 0}개가 있어요. 지금 이 브라우저의 내용을 모두 바꿀까요?`))) return;
+    if (!window.confirm(t(`백업에는 보유 캐릭터 ${state.ownedChars.length}명, 키운 키보 ${cleanKibo(state.ownedKibo).length === kiboById.size ? 0 : state.ownedKibo.length}마리, 저장한 파티 ${Array.isArray(state.saved) ? state.saved.length : 0}개가 있어요. 지금 이 브라우저의 내용을 모두 바꿀까요?`))) return;
     save(state);
     reloadClean();
   });
