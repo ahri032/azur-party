@@ -1,4 +1,5 @@
 // 직접 계산 화면의 장비 반영: tools/gear-measure.py apply_gear()의 이식본(같은 가정). 값 비교는 tools/meter.test.mjs.
+// 화면은 강화·품질·초월까지 넣는 sim-build.js를 쓴다. 이 파일의 applyGear는 측정기와 값이 같은지 보는 테스트의 기준이고, 화면에서는 usableSets만 쓴다.
 // 장비 수치는 도감 기본값(강화 +0, 초월 0성). 5칸 자동 선택은 파티 빌더와 같은 recommendGear를 쓴다.
 import { KO_ELEMENT } from './engine.js';
 import { recommendGear, incompleteSets } from './gear.js';

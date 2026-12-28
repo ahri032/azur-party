@@ -56,9 +56,11 @@ export function measure(scn) {
   const enemy = scn.enemy;
   // enemy.defense가 있으면 그 값을 그대로 쓴다(사용자 직접 입력). 없으면 레벨로 계산한다.
   const baseDefense = enemy.defense ?? Math.floor(enemy.coef * (500 + 5 * enemy.level) + EPS);
-  const defenseScale = 500 + 5 * enemy.attacker_level;
   const baseResistance = enemy.resistance ?? 0.1;
-  const levelMult = 0.96 ** Math.max(0, enemy.level - enemy.attacker_level);
+  // 칸별 레벨(member.level)이 없으면 모두 enemy.attacker_level이다.
+  const levels = party.map((m) => m.level ?? enemy.attacker_level);
+  const defenseScales = levels.map((x) => 500 + 5 * x);
+  const levelMults = levels.map((x) => 0.96 ** Math.max(0, enemy.level - x));
 
   const gain = (spec) => {
     const changes = markEffects(spec, pools, caps, 'gain');
@@ -82,6 +84,7 @@ export function measure(scn) {
     gauge = stanceMax; coopDue = false;
     buffs.push({ name: stance.name, groups: ['main', 'allies', 'kibo'], slots: [1, 2, 3], start: at, end: breakEnd, multiplier: stance.multiplier, stack_group: 'break' });
     timeline.push({ slot: null, action: 'stance_break', start: at, end: breakEnd });
+    for (const x of scn.static_effects?.on_break ?? []) buffs.push({ ...x, start: at, end: at + x.duration_seconds });
     for (const [since, until, apply] of breakWaits) if (since <= at && at <= until + EPS) apply(at);
     breakWaits = [];
   };
@@ -110,6 +113,7 @@ export function measure(scn) {
 
   /** 피해 조각에 버프·치명·방어·저항·파괴 배율을 적용해 더한다. */
   function deal(parts, slot, action, spec, group, impact, critBase, attackType, held) {
+    const defenseScale = defenseScales[slot - 1];
     let amount = null; let over = 0;
     for (const [raw, element, kind] of parts) {
       if (raw == null) continue;
@@ -126,7 +130,7 @@ export function measure(scn) {
         if (b.stack_group) add(b.stack_group, b.multiplier - 1);
         else part *= b.multiplier;
       }
-      if (kind === 'direct') for (const r of held) if (r.element === element) add(r.stack_group, r.multiplier - 1);
+      if (kind === 'direct') for (const r of held) if (r.multiplier && r.element === element) add(r.stack_group, r.multiplier - 1);
       const zone = buckets.get('elem_dmg') ?? 0;
       buckets.delete('elem_dmg');
       for (const v of buckets.values()) part *= Math.max(0, 1 + v);
@@ -137,18 +141,19 @@ export function measure(scn) {
           if (impact >= (c.from_seconds ?? 0)) rate += c.rate ?? 0;
           else if (impact >= (c.prior_from_seconds ?? Infinity)) rate += c.prior_rate ?? 0;
           dmg += c.damage ?? 0;
-        } else for (const c of crits) if (c.slots.includes(slot) && on(c, impact)) { rate += c.rate; dmg += c.damage; }
+        } else for (const c of crits) if (c.slots.includes(slot) && on(c, impact) && (!c.actions || c.actions.includes(attackType))) { rate += c.rate; dmg += c.damage; }
+        for (const r of held) rate += r.crit_rate ?? 0;
         part *= 1 + Math.min(1, rate) * dmg;
       }
       let defense = baseDefense; let resistance = baseResistance; let pierce = 0;
       for (const r of reductions) {
-        if ((r.slots != null && !r.slots.includes(slot)) || !on(r, impact) || (r.element != null && r.element !== element)) continue;
+        if ((r.slots != null && !r.slots.includes(slot)) || (r.groups && !r.groups.includes(group)) || !on(r, impact) || (r.element != null && r.element !== element)) continue;
         if (r.kind === 'defense') defense -= baseDefense * r.amount;
         else if (r.kind === 'pierce') pierce += r.amount;
         else resistance -= r.amount;
       }
       defense *= 1 - Math.min(1, pierce);
-      part *= (defenseScale / (defenseScale + Math.max(0, defense))) * Math.max(0, 1 + zone - resistance) * levelMult;
+      part *= (defenseScale / (defenseScale + Math.max(0, defense))) * Math.max(0, 1 + zone - resistance) * levelMults[slot - 1] * (enemy.matchup?.[element] ?? 1);
       amount = (amount ?? 0) + part;
       if (horizon === null || impact <= horizon + EPS) { summary[group] += part; kinds[kind] += part; }
       if (kind === 'overlimit') over += part;
@@ -172,6 +177,7 @@ export function measure(scn) {
   for (const x of fixed.multipliers ?? []) buffs.push({ ...x, start: 0, end: Infinity });
   for (const x of fixed.reductions ?? []) reductions.push({ ...x, start: 0, end: Infinity });
   for (const x of fixed.strength ?? []) strengths.push({ name: x.name, pct: x.percent, slots: x.slots, start: 0, end: Infinity });
+  for (const x of fixed.crits ?? []) crits.push({ rate: 0, damage: 0, overlimit_rate: 0, ...x, start: 0, end: Infinity });
   gain({ marks_gain: scn.initial_marks ?? [] });
 
   // ── 행동 순서표
@@ -182,6 +188,7 @@ export function measure(scn) {
     if (slot !== 3) {
       if (swaps[slot][0] === 'swap_out') one.push([slot + 1, 'swap_out', swaps[slot][1]]);
       one.push([slot, 'swap', {}]);
+      if (m.on_enter) one.push([slot, 'enter', m.on_enter]);
       if (swaps[slot - 1][0] === 'swap_in') one.push([slot, 'swap_in', swaps[slot - 1][1]]);
     }
     const order = slot === 1 ? scn.main_action_order ?? (scn.main_e_is_buff ? MAIN_E_FIRST : MAIN) : m.action_order ?? SUPPORT;
@@ -190,8 +197,8 @@ export function measure(scn) {
   const cycles = scn.cycles ?? 1;
   const warmup = scn.warmup_cycles ?? (cycles > 1 ? 1 : 0);
   const CYCLE = [null, 'cycle', {}];
-  const bridge = [...(swaps[0][0] === 'swap_out' ? [[1, 'swap_out', swaps[0][1]]] : []), [3, 'swap', {}], ...(swaps[2][0] === 'swap_in' ? [[3, 'swap_in', swaps[2][1]]] : [])];
-  const queue = [CYCLE, ...one];
+  const bridge = [...(swaps[0][0] === 'swap_out' ? [[1, 'swap_out', swaps[0][1]]] : []), [3, 'swap', {}], ...(party[2].on_enter ? [[3, 'enter', party[2].on_enter]] : []), ...(swaps[2][0] === 'swap_in' ? [[3, 'swap_in', swaps[2][1]]] : [])];
+  const queue = [CYCLE, ...(party[2].on_enter ? [[3, 'enter', party[2].on_enter]] : []), ...one];
   for (let i = 1; i < cycles; i += 1) queue.push(CYCLE, ...bridge, ...one);
 
   const swapCooldown = scn.swap_skill_cooldown_seconds ?? null;
@@ -203,6 +210,7 @@ export function measure(scn) {
   const ready = (slot, a) => readyAt.get(`${slot}|${a}`) ?? -Infinity;
   const recent = (slot, need) => need.actions.some((a) => lastEnd.has(`${slot}|${a}`) && elapsed - lastEnd.get(`${slot}|${a}`) <= need.seconds);
   const met = (slot, x) => (!x.requires_recent || recent(slot, x.requires_recent))
+    && (!x.requires_hold || x.requires_hold.elements.some((e) => (pools.party[e] ?? 0) >= x.requires_hold.minimum))
     && (!x.if_periodic?.length || ticks.some((t) => t.slot === slot && x.if_periodic.includes(t.src)));
   let cycleNo = 0; let snap = null; let index = 0;
 
@@ -309,6 +317,8 @@ export function measure(scn) {
     const held = (spec.mark_hold_bonus ?? []).filter((r) => r.elements.some((x) => (pools[r.pool][x] ?? 0) >= r.minimum));
     const spends = markEffects(spec, pools, caps, 'spend');
     const spentAny = spends.some((x) => x.count);
+    // requires_mark_spend: true면 아무 각인이나, 속성 목록이면 그 각인을 소모했을 때만
+    const paid = (x) => !x.requires_mark_spend || (Array.isArray(x.requires_mark_spend) ? spends.some((c) => c.count && x.requires_mark_spend.includes(c.element)) : spentAny);
     const parts = [[spec.damage, spec.element ?? null, 'direct']];
     for (const x of spec.extra_hits_at_impact ?? []) {
       if (!ticks.some((t) => t.slot === slot && x.unless_periodic?.includes(t.src))) parts.push([x.damage, x.element, 'direct']);
@@ -334,18 +344,20 @@ export function measure(scn) {
       gains.push(...gain({ marks_gain: [{ pool: 'party', element: latest, count: 1 }] }));
     }
     for (const x of spec.strength_on_end ?? []) {
+      if (!paid(x)) continue;
       addStacked(strengths, { name: x.name, pct: x.percent, slots: x.slots, start: end, end: end + x.duration_seconds }, x.stack_cap ?? 1, (b, n) => { b.pct *= n; }, x.stack_gain ?? 1);
     }
     (spec.crit_on_end ?? []).forEach((x, i) => {
-      if (x.requires_mark_spend && !spentAny) return;
+      if (!paid(x)) return;
       const apply = (at) => addStacked(crits, { name: x.name ?? `${slot}:${action}:치명${i}`, slots: x.slots, start: at, end: at + x.duration_seconds,
-        rate: x.rate ?? 0, damage: x.damage ?? 0, overlimit_rate: x.overlimit_rate ?? 0 }, x.stack_cap ?? 1,
+        actions: x.actions, rate: x.rate ?? 0, damage: x.damage ?? 0, overlimit_rate: x.overlimit_rate ?? 0 }, x.stack_cap ?? 1,
       (b, n) => { b.rate *= n; b.damage *= n; b.overlimit_rate *= n; }, x.stack_gain ?? 1);
       if (x.break_within !== undefined) breakWaits.push([end, end + x.break_within, apply]);
       else apply(end);
     });
     for (const x of spec.enemy_reductions_on_end ?? []) {
-      addStacked(reductions, { kind: x.kind, amount: x.amount, element: x.element, name: x.name, slots: x.slots, start: end, end: end + x.duration_seconds },
+      if (!paid(x)) continue;
+      addStacked(reductions, { kind: x.kind, amount: x.amount, element: x.element, name: x.name, slots: x.slots, groups: x.groups, start: end, end: end + x.duration_seconds },
         x.stack_cap ?? 1, (b, n) => { b.amount = Math.min(1, b.amount * n); }, x.stack_gain ?? 1);
     }
     if (stance) {
@@ -354,7 +366,7 @@ export function measure(scn) {
       const row = member.stance?.actions?.[src];
       if (row) hitStance(end, fellBack && row.fallback != null ? row.fallback : spentAny && row.mark != null ? row.mark : row.damage, slot);
       for (const b of member.stance?.break_eff ?? []) {
-        if (b.trigger === src && (spentAny || !b.requires_mark_spend)) addStacked(effs, { name: b.name, slots: b.slots, series: b.series, pct: b.pct, start: end, end: end + b.duration_s }, 1, null);
+        if (b.trigger === src && paid(b)) addStacked(effs, { name: b.name, slots: b.slots, series: b.series, pct: b.pct, start: end, end: end + b.duration_s }, b.stack_cap ?? 1, (x, n) => { x.pct *= n; });
       }
       for (const p of member.stance?.periodic ?? []) {
         if (p.source !== src) continue;
@@ -370,7 +382,7 @@ export function measure(scn) {
       }
     }
     for (const x of spec.multipliers_on_end ?? []) {
-      if (x.requires_mark_spend && !spentAny) continue;
+      if (!paid(x)) continue;
       let active = x.duration_seconds;
       if (x.during != null) {
         const w = buffs.find((b) => b.name === x.during && on(b, end));
@@ -382,7 +394,7 @@ export function measure(scn) {
       addStacked(buffs, { name: x.name, groups: x.groups, slots: x.slots, start: end, end: end + active, multiplier: x.multiplier, element: x.element, actions: x.actions, stack_group: x.stack_group, kind: x.kind },
         cap, (b, k) => { b.multiplier = 1 + (b.multiplier - 1) * k; }, n);
     }
-    timeline.push({ slot, action, start, end, damage: amount, overlimit: over, spent: spends.filter((x) => x.count), gained: gains.filter((x) => x.count), ...(frozen ? { frozen } : {}) });
+    if (action !== 'enter') timeline.push({ slot, action, start, end, damage: amount, overlimit: over, spent: spends.filter((x) => x.count), gained: gains.filter((x) => x.count), ...(frozen ? { frozen } : {}) });
     lastEnd.set(key, end);
     for (const a of spec.resets_cooldowns ?? []) { readyAt.delete(`${slot}|${a}`); charges.delete(`${slot}|${a}`); }
     elapsed = end;

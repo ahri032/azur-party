@@ -1,6 +1,5 @@
 // 직접 계산 화면의 계산 부분(화면 없음). 시나리오에 적·전투 시간·행동 순서를 덮어쓰고 meter.js로 잰다.
 import { measure } from './meter.js';
-import { applyGear } from './sim-gear.js';
 
 const perms = (a) => (a.length < 2 ? [a] : a.flatMap((x, i) => perms([...a.slice(0, i), ...a.slice(i + 1)]).map((r) => [x, ...r])));
 const SUPPORT_ORDERS = perms(['e', 'kibo', 'ultimate']);
@@ -11,7 +10,7 @@ export const enemyDefense = (level, coef = 1.15) => Math.floor(coef * (500 + 5 *
 /** 칸별 행동 순서 [1번, 2번, 3번]. */
 export const ordersOf = (scn) => [scn.main_action_order, scn.party[1].action_order, scn.party[2].action_order];
 
-/** 칸별 조율 단계 [0~6 ×3]를 입힌 시나리오. cons[칸][단계-1]이 null이면 앞 단계와 같다. */
+/** 파이썬 측정기가 미리 푼 조율(entry.cons)을 입힌 시나리오. 화면은 sim-build.js를 쓰고, 이 함수는 측정기와 값이 같은지 보는 테스트에 쓴다. 칸별 단계 [0~6 ×3]. cons[칸][단계-1]이 null이면 앞 단계와 같다. */
 export function applyCons(entry, levels) {
   const scn = { ...entry.scenario, party: [...entry.scenario.party], static_effects: { ...entry.scenario.static_effects } };
   levels.forEach((n, i) => {
@@ -23,10 +22,11 @@ export function applyCons(entry, levels) {
   return scn;
 }
 
-/** set: { level, defense, resistance(0~1), seconds(null = 오래 싸울 때 평균), startFull, orders, policy } → 새 시나리오 */
+/** set: { level, defense, resistance(0~1), matchup(공격 속성별 상성 배율), seconds(null = 오래 싸울 때 평균), startFull, orders, policy } → 새 시나리오 */
 export function applySettings(scn, set) {
   const next = { ...scn, enemy: { ...scn.enemy, level: set.level, resistance: set.resistance }, cooldown_policy: set.policy,
     main_action_order: set.orders[0], party: scn.party.map((m, i) => (i ? { ...m, action_order: set.orders[i] } : m)) };
+  if (set.matchup) next.enemy.matchup = set.matchup;
   if (set.defense != null) next.enemy.defense = set.defense;
   // 교대가 한 순환에 3번, 교체 대기가 2초씩이라 한 순환은 5초를 넘는다고 보고 순환 수를 넉넉히 잡는다. 전투 시간을 넘으면 계산은 멈춘다.
   if (set.seconds != null) Object.assign(next, { horizon_seconds: set.seconds, ult_start_full: set.startFull, warmup_cycles: 0, cycles: Math.ceil(set.seconds / 5) + 2 });
@@ -47,10 +47,10 @@ export function searchOrders(scn, set, opts = {}) {
   return best(list, (x) => applySettings(scn, { ...set, ...x }), opts);
 }
 
-/** 세트 조합 전수(서로 다른 세트 3개). scn은 조율까지 입힌 시나리오. */
-export function searchGear(data, table, scn, set, sets, opts = {}) {
+/** 세트 조합 전수(서로 다른 세트 3개). build(sets)는 그 세트까지 입힌 시나리오를 돌려준다. */
+export function searchGear(build, set, sets, opts = {}) {
   const list = sets.flatMap((a) => sets.flatMap((b) => sets.map((c) => ({ sets: [a, b, c] })))).filter((x) => new Set(x.sets).size === 3);
-  return best(list, (x) => applySettings(applyGear(data, table, scn, x.sets).scenario, set), opts);
+  return best(list, (x) => applySettings(build(x.sets), set), opts);
 }
 
 /** list에서 화력이 가장 높은 항목. 오래 싸울 때는 17순환으로 먼저 재고 상위 32개만 제대로 다시 잰다. */

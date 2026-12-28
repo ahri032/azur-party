@@ -75,23 +75,25 @@
               <label>적 레벨 <input id="foe-level" type="number" inputmode="numeric" min="1" max="200" step="1" value="85" required></label>
               <label>방어력 <input id="foe-defense" type="number" inputmode="numeric" min="0" max="100000" step="1"></label>
               <label>저항 (%) <input id="foe-resistance" type="number" inputmode="decimal" min="0" max="100" step="any" value="10" required></label>
-              <label>전투 시간 <select id="time-mode"><option value="long">오래 싸울 때 평균</option><option value="timed">시간 정하기</option></select></label>
+              <label>적 속성 1 <select id="foe-el1"></select></label>
+              <label>적 속성 2 <select id="foe-el2"></select></label>
+              <label class="wide">전투 시간 <select id="time-mode"><option value="long">오래 싸울 때 평균</option><option value="timed">시간 정하기</option></select></label>
             </div>
             <div id="time-box" class="sim-fields" hidden>
               <label>초 <input id="seconds" type="number" inputmode="numeric" min="5" max="600" step="any" value="60" required></label>
               <label id="full-row" class="check"><input id="start-full" type="checkbox" checked> 성결기 에너지를 가득 채우고 시작</label>
             </div>
             <p id="form-error" class="hint error-text" role="alert" hidden>빨간 칸의 숫자를 확인해 주세요. 레벨 1~200, 방어력 0 이상, 저항 0~100%, 시간 5~600초예요.</p>
-            <p class="hint">방어력을 비우면 적 레벨로 계산해요. <button type="button" class="tip" data-tip="아군 레벨은 80으로 고정이에요. 자세 게이지는 크리샤 값을 그대로 써요." aria-label="설명 보기"></button></p>
+            <p class="hint">방어력을 비우면 적 레벨로 계산해요. <button type="button" class="tip" data-tip="적 속성을 고르면 유리한 속성의 피해가 25% 늘고 불리한 속성은 25% 줄어요. 적보다 아군 레벨이 낮으면 피해가 1레벨에 4%씩 줄어요. 자세 게이지는 크리샤 값을 그대로 써요." aria-label="설명 보기"></button></p>
             <button type="button" id="foe-reset">처음 값으로</button>
           </form>
           <section class="panel" aria-labelledby="h-build" data-scroll-reveal>
-            <h2 id="h-build">조율과 장비</h2>
+            <h2 id="h-build">조율, 장비, 육성</h2>
             <div id="builds" class="sim-orders"></div>
-            <div class="row"><button type="button" id="gear-search" class="primary">가장 높은 장비 조합 찾기</button><button type="button" id="build-reset">조율과 장비 빼기</button></div>
+            <div class="row"><button type="button" id="gear-search" class="primary">가장 높은 장비 조합 찾기</button><button type="button" id="build-copy">1번 육성을 모두에게</button><button type="button" id="build-reset">처음 값으로</button></div>
             <p id="gear-note" class="hint" role="status"></p>
-            <p class="hint">캐릭터마다 조율과 장비 세트를 고르거나 「가장 높은 장비 조합 찾기」를 누르세요. <button type="button" class="tip" data-tip="장비는 강화 +0, 초월 0성 기준이고 세트마다 속성이 맞는 장비를 자동으로 골라요. 한 세트는 한 명만 낄 수 있어요. 조율의 공격력 고정값과 재사용 대기 감소, 에너지 회복은 빠져 있어서 실제보다 낮게 나올 수 있어요." aria-label="설명 보기"></button></p>
-            <details id="gear-detail" class="fold"><summary>고른 장비와 빠진 효과</summary><div id="gear-body"></div></details>
+            <p class="hint">조율, 장비, 영자를 고르고 접힌 칸을 열어 내 육성에 맞추세요. <button type="button" class="tip" data-tip="세트를 고르면 속성이 맞는 장비를 자동으로 끼워요. 부위마다 직접 바꿀 수도 있어요. 한 세트는 한 명만 낄 수 있어요. 행동 순서가 그대로라 파괴 시점이 어긋나면 더 키워도 값이 조금 내려갈 수 있으니 「가장 높은 순서 찾기」를 다시 눌러 보세요. 능력치 수치는 비영리 목적으로만 쓸 수 있고 영리 사용은 금지예요." aria-label="설명 보기"></button></p>
+            <details id="gear-detail" class="fold"><summary>고른 장비와 빠졌거나 어림한 효과</summary><div id="gear-body"></div></details>
             <details id="cons-detail" class="fold"><summary>조율 단계마다 달라지는 화력</summary><div id="cons-body"></div></details>
           </section>
           <section class="panel" aria-labelledby="h-order" data-scroll-reveal>
