@@ -85,7 +85,7 @@
       </section>
       <section id="preview" class="dps-preview" aria-labelledby="preview-title" hidden>
         <div class="preview-head">
-          <div class="tip-head"><h2 id="preview-title">화력 비교값 상위 3개</h2> <button type="button" class="tip" data-tip="서로 다른 가정으로 계산한 묶음을 함께 정렬했어요. 파티를 누르면 가정과 피해 내역을 볼 수 있어요." aria-label="설명 보기"></button></div>
+          <div class="tip-head"><h2 id="preview-title">화력 상위 3개 파티</h2> <button type="button" class="tip" data-tip="메인 딜러마다 각인을 다 채우는 가장 센 파티를 하나씩 골라, 그중 위 3개를 보여 줘요. 모든 파티를 같은 가정으로 계산한 비교용 값이에요. 파티를 누르면 파티 빌더에서 열려요." aria-label="설명 보기"></button></div>
           <p id="preview-meta" class="small muted"></p>
         </div>
         <ol id="preview-list" role="list"></ol>
@@ -94,17 +94,20 @@
     </main>
   </div>
   <script type="module">
-    import { renderCredits, dateInSeoul, groupName } from './ui.js';
-    import { valueOf, valueLabel, fmt } from './dps-values.js';
+    import { renderCredits, dateInSeoul } from './ui.js';
+    import { fmt } from './dps-values.js';
     const get = (url) => fetch(url).then((r) => r.ok ? r.json() : null).catch(() => null);
     const previewStart = performance.now();
-    const [data, dps] = await Promise.all([get('data.json'), get('dps.json')]);
+    const [data, ranks] = await Promise.all([get('data.json'), get('rank/meta.json')]);
     renderCredits(document.getElementById('credits'), data?.version);
-    const scenarios = (dps?.scenarios ?? []).filter((s) => valueOf(s) != null)
-      .sort((a, b) => valueOf(b) - valueOf(a)).slice(0, 3);
-    if (scenarios.length) {
+    // 메인 딜러마다 가장 센 파티(tools/build-site-rank.mjs의 topParties)
+    const nameIn = (list) => { const names = new Map((list ?? []).map((x) => [String(x.id), x.name_ko])); return (id) => names.get(id); };
+    const charName = nameIn(data?.characters), kiboName = nameIn(data?.kibo);
+    const top = data ? ranks?.top ?? [] : [];
+    if (top.length) {
       const list = document.getElementById('preview-list');
-      for (const [index, scenario] of scenarios.entries()) {
+      for (const [index, [key, score]] of top.entries()) {
+        const slots = key.split('|').map((x) => x.split(':'));
         const item = document.createElement('li');
         const link = document.createElement('a');
         const rank = document.createElement('span');
@@ -114,25 +117,25 @@
         const label = document.createElement('span');
         label.className = 'preview-label';
         const title = document.createElement('span');
-        const group = document.createElement('span');
-        group.className = 'small muted';
+        const kibo = document.createElement('span');
+        kibo.className = 'small muted';
         const number = document.createElement('strong');
         const value = document.createElement('span');
         const unit = document.createElement('span');
         value.className = 'preview-value';
         unit.className = 'small muted';
-        link.href = 'dps.html#' + encodeURIComponent(scenario.id);
-        title.textContent = scenario.title;
-        group.textContent = groupName(scenario.group);
-        unit.textContent = valueLabel(scenario);
-        number.textContent = fmt(valueOf(scenario));
+        link.href = `builder.html#p=${encodeURIComponent(key)}&m=boss`;
+        title.textContent = slots.map(([c]) => charName(c)).join(' · ');
+        kibo.textContent = `키보 ${slots.map(([, k]) => kiboName(k) ?? '없음').join(' · ')}`;
+        unit.textContent = '화력 비교값';
+        number.textContent = fmt(score);
         value.append(unit, number);
-        label.append(title, group);
+        label.append(title, kibo);
         link.append(rank, label, value);
         item.append(link);
         list.append(item);
       }
-      const day = dateInSeoul(dps.generated);
+      const day = dateInSeoul(ranks.generated);
       document.getElementById('preview-meta').textContent = day ? '계산일 ' + day : '';
       list.style.setProperty('--preview-delay', `${Math.max(0, 200 - (performance.now() - previewStart))}ms`);
       document.getElementById('preview').hidden = false;

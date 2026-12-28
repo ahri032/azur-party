@@ -1483,7 +1483,10 @@ html[lang="ko"] .ko-only-note { display: none; }
   html[lang=en] .brand { font-size: 13px; gap: var(--space-2); min-width: 0; }
 }
 /* 키운 키보 고르기 */
-.mark-parts .fchip { min-width: 88px; min-height: var(--control); padding-inline: var(--space-3); }
+/* 고르기 두 줄(캐릭터·키보 / 모두 선택·해제)의 폭과 간격을 맞춘다 */
+.mark-parts { gap: var(--space-2); }
+.mark-parts ~ .row button { min-width: 100px; }
+.mark-parts .fchip { min-width: 100px; min-height: var(--control); padding-inline: var(--space-3); }
 .board-kibo { display: grid; gap: var(--space-2); }
 .board-kibo[hidden] { display: none; }
 .board-kibo .tiles { max-height: 60vh; }

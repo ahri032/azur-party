@@ -1056,7 +1056,12 @@
 "표시하지 않았으면 전체에서 골라요.": "If none is marked, all Kibo are used.",
 "안 키움": "Not built",
 "이번 추천에서만 빼려면 「추천에서 빼기」, 없거나 키우지 않았으면 「보유에서 지우기」나 「안 키움」을 누르세요.": "Press “Leave out” to skip it for this recommendation only, or “Remove from owned” / “Not built” if you don't have or haven't built it.",
-"키운 키보를 모두 해제했어요. 모든 키보로 추천해요.": "Cleared all built Kibo. All Kibo are used again."
+"키운 키보를 모두 해제했어요. 모든 키보로 추천해요.": "Cleared all built Kibo. All Kibo are used again.",
+"화력 상위 3개 파티": "Top 3 Parties by Damage",
+"메인 딜러마다 각인을 다 채우는 가장 센 파티를 하나씩 골라, 그중 위 3개를 보여 줘요. 모든 파티를 같은 가정으로 계산한 비교용 값이에요. 파티를 누르면 파티 빌더에서 열려요.": "Shows the top 3 after picking each main DPS's strongest party that fills all marks. Values are for comparison, calculated with the same assumptions for every party. Select a party to open it in the Party Builder.",
+"보이는 키보 모두 선택": "Select all shown Kibo",
+"첫 화면의 상위 3개에 파티가 아닌 계산 예시가 나오던 문제를 고쳤어요.": "Fixed the home page top 3 showing calculation examples instead of parties.",
+"키운 키보를 한 번에 모두 고를 수 있어요.": "You can select all built Kibo at once."
 },
 "patterns": {
 "{} 피해": "{} DMG",
@@ -1366,6 +1371,7 @@
 "백업에는 보유 캐릭터 {}명, 키운 키보 {}마리, 저장한 파티 {}개가 있어요. 지금 이 브라우저의 내용을 모두 바꿀까요?": "The backup has {} owned characters, {} built Kibo and {} saved parties. Replace everything in this browser?",
 "캐릭터 {}명 · 키운 키보 {}마리.": "{} characters · {} built Kibo.",
 "보유 캐릭터 {} · 키운 키보 {}": "Owned characters {} · Built Kibo {}",
+"키운 키보 {}마리를 골랐어요.": "Selected {} built Kibo.",
 "{} 성명기": "{} E Skill",
 "{} 성명기 {}": "{} E Skill {}",
 "{} 성명기 뒤로": "Move {} E Skill later",
