@@ -28,13 +28,17 @@
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-6: 24px; --space-8: 32px;
   --control: 44px;
   --top: 64px;
-  /* 모션 토큰: 곡선 하나, 시간 다섯. 쓰는 곳은 파일 끝 「조작 모션」 구역 */
+  /* 모션 토큰: 아래 「조작 모션」과 「화면 모션」에서 사용 */
   --ease: cubic-bezier(.2, 0, 0, 1);
-  --motion-press: 100ms;   /* 누름 */
+  --motion-press: 100ms;   /* 누름 색·그림자 */
   --motion-fast: 120ms;    /* 마우스 올림 색 */
   --motion: 160ms;         /* 상태 전환(선택·탭·칩·펼치기) */
   --motion-drawer: 240ms;  /* 서랍·시트 들어오기 */
   --motion-exit: 180ms;    /* 서랍·시트 나가기 */
+  --motion-enter: 260ms;   /* 새 내용 등장 */
+  --motion-hero: 460ms;    /* 홈 첫 등장 */
+  --motion-bar: 300ms;     /* 막대 */
+  --motion-stagger: 50ms;  /* 차례 간격 */
   --font: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
   --display: var(--font);
   --symbol: "Segoe UI Symbol", "Apple Symbols", var(--font); /* ✔·✘가 그림 문자로 바뀌지 않게 */
@@ -964,7 +968,7 @@ select:is(select, #_) { padding-inline-end: calc(var(--space-3) + 8px + var(--sp
    포커스 고리(outline)는 바로 보이도록 전환하지 않습니다. */
 :is(button, a, select, summary, .nav-item, .seg label, .tabs [role=tab], .fchip, .tile, .card, .menu-card, .sc-item, .slot, .slot-add, .dps-preview a, .guide-nav a, .bottom-bar a) {
   transition-property: color, background-color, border-color, box-shadow, transform;
-  transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion), var(--motion-press);
+  transition-duration: var(--motion-fast), var(--motion-fast), var(--motion-fast), var(--motion), var(--motion);
   transition-timing-function: var(--ease);
 }
 /* 상태가 바뀌는 조작부(선택·탭·칩·목록 행)는 조금 더 길게 */
@@ -972,13 +976,18 @@ select:is(select, #_) { padding-inline-end: calc(var(--space-3) + 8px + var(--sp
 
 /* 누름: 누르는 순간(pointer-down) 살짝 줄어듭니다. 큰 면은 덜 줄입니다.
    .card-btn은 카드 전체를 덮는 ::after가 있어 버튼 자체 대신 카드를 줄입니다(버튼에 transform을 주면 덮개가 버튼 크기로 줄어 클릭이 빗나감). */
-:is(button:not(.card-btn, .tile), .seg label, .nav-item, .bottom-bar a, .guide-nav a):active:not(:disabled, [aria-disabled="true"]) { transform: scale(.97); }
-:is(.tile, .sc-item):active:not(:disabled, [aria-disabled="true"]) { transform: scale(.98); }
-:is(.menu-card, .dps-preview a):active, .card:has(.card-btn:active) { transform: scale(.99); }
-
-/* 선택 표시: 체크 표시가 작게 떴다가 자리 잡습니다(타일이 다시 그려지지 않을 때만 보임). */
-.tile::after { transition: opacity var(--motion) var(--ease), transform var(--motion) var(--ease); }
-@starting-style { .tile.on::after { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: no-preference) {
+  :is(button:not(.card-btn), .seg label, summary, .nav-item, .bottom-bar a, .guide-nav a, .menu-card, .dps-preview a) {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(button:not(.card-btn), .seg label, summary, .nav-item, .bottom-bar a, .guide-nav a, .menu-card, .dps-preview a):active:not(:disabled, [aria-disabled="true"]),
+  .card:has(.card-btn:active) {
+    transform: scale(var(--press-scale, .94));
+    transition-duration: var(--motion-press), var(--motion-press), var(--motion-press), var(--motion-press), 0ms;
+  }
+  :is(.tile, .sc-item, .menu-card, .dps-preview a, .card) { --press-scale: .975; }
+  .card-btn { -webkit-tap-highlight-color: transparent; }
+}
 
 /* 펼치기(details): 내용이 짧게 나타나고 4px 내려옵니다. 접을 때도 같은 길로 사라집니다.
    ::details-content를 모르는 브라우저는 그냥 바로 펼칩니다. 높이는 움직이지 않습니다. */
@@ -988,10 +997,6 @@ details::details-content {
 }
 details[open]::details-content { opacity: 1; translate: 0 0; }
 details > summary::before { transition: transform var(--motion) var(--ease); }
-
-/* 계산 예시 상세: 목록에서 다른 행을 고르면 새 내용이 짧게 나타납니다. */
-#sc-detail > * { animation: ap-fade-in var(--motion) var(--ease); }
-@keyframes ap-fade-in { from { opacity: 0; translate: 0 4px; } }
 
 /* 서랍(넓은 화면 오른쪽, 좁은 화면 전체): 오른쪽에서 들어오고 같은 길로 나갑니다. */
 .drawer {
@@ -1021,17 +1026,136 @@ details > summary::before { transition: transform var(--motion) var(--ease); }
 
 /* 움직임 줄이기: 움직이는 것(크기·위치)은 모두 끄고, 서랍·시트·펼치기는 짧은 투명도 변화만 남깁니다. */
 @media (prefers-reduced-motion: reduce) {
-  :is(button, a, select, summary, .nav-item, .seg label, .tabs [role=tab], .fchip, .tile, .card, .menu-card, .sc-item, .slot, .slot-add, .dps-preview a, .guide-nav a):active, .card:has(.card-btn:active) { transform: none; }
-  .tile::after, details > summary::before { transition: none; }
+  details > summary::before { transition: none; }
   details::details-content, .drawer, .drawer[open], .sheet, .sheet[open] { translate: none; }
   @starting-style {
     .drawer[open], .sheet[open] { translate: none; }
-    .tile.on::after { transform: none; }
   }
   .sheet { transition-property: opacity, overlay, display; opacity: 0; }
   .sheet[open] { opacity: 1; }
   @starting-style { .sheet[open] { opacity: 0; } }
-  #sc-detail > * { animation: none; }
+}
+
+/* ===== 화면 모션 ===== */
+#result .bar > span { transform-origin: left center; }
+#sc-detail .shares .sc-meter::before {
+  content: ""; display: block; width: var(--w); height: 100%;
+  border-radius: inherit; background: var(--accent); transform-origin: left center;
+}
+#sc-detail .shares .seg-kibo-meter::before { background: var(--damage-kibo); }
+#sc-detail .shares .sc-meter { background-image: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports selector(:active-view-transition-type(ap-page)) {
+    @view-transition { navigation: auto; types: ap-page; }
+    :root:active-view-transition-type(ap-page) .topbar { view-transition-name: ap-topbar; }
+    :root:active-view-transition-type(ap-page)::view-transition { pointer-events: none; }
+    :root:active-view-transition-type(ap-page)::view-transition-group(root) { animation: none; }
+    :root:active-view-transition-type(ap-page)::view-transition-group(ap-topbar) { animation: none; z-index: 1; }
+    :root:active-view-transition-type(ap-page)::view-transition-old(ap-topbar) { display: none; }
+    :root:active-view-transition-type(ap-page)::view-transition-new(ap-topbar) { animation: none; }
+    :root:active-view-transition-type(ap-page)::view-transition-old(root),
+    :root:active-view-transition-type(ap-page)::view-transition-new(root) { animation-duration: var(--motion-exit); }
+  }
+
+  @keyframes ap-nav-travel {
+    from { transform: translate(var(--nav-x), var(--nav-y)) scaleX(var(--nav-scale)); }
+  }
+  @media (forced-colors: none) {
+    .nav-item[data-nav-motion] { position: relative; box-shadow: none; transition-property: color, background-color, transform; } /* 밑줄은 ::before가 대신하므로 그림자는 바로 끕니다 */
+    .nav-item[data-nav-motion]::before {
+      content: ""; position: absolute; inset: auto 0 0; height: 3px;
+      background: var(--chrome-bar); pointer-events: none; transform-origin: left center;
+      animation: ap-nav-travel var(--motion-drawer) var(--ease);
+    }
+  }
+
+  @keyframes ap-arrive { from { opacity: 0; translate: var(--enter-x, 0px) var(--enter-y, 14px); } }
+  @keyframes ap-bar-grow { from { transform: scaleX(0); } }
+  .home-party > .pic, .home .menu > .menu-card, #preview-list > li, [data-enter] {
+    animation: ap-arrive var(--enter-time, var(--motion-enter)) var(--ease) backwards;
+    animation-delay: var(--enter-delay, 0ms);
+  }
+  .home-party > .pic { --enter-time: var(--motion-hero); --enter-y: 28px; }
+  .home-party > .pic:nth-child(2), [data-enter="2"] { --enter-delay: var(--motion-stagger); }
+  .home-party > .pic:nth-child(3), [data-enter="3"] { --enter-delay: calc(2 * var(--motion-stagger)); }
+  [data-enter="4"] { --enter-delay: calc(3 * var(--motion-stagger)); }
+  .home .menu > .menu-card { --enter-delay: calc(3 * var(--motion-stagger)); }
+  .home .menu > .menu-card:nth-child(2) { --enter-delay: calc(4 * var(--motion-stagger)); }
+  #preview-list > li { --enter-delay: var(--preview-delay, 0ms); }
+  #preview-list > li:nth-child(2) { --enter-delay: calc(var(--preview-delay, 0ms) + var(--motion-stagger)); }
+  #preview-list > li:nth-child(3) { --enter-delay: calc(var(--preview-delay, 0ms) + 2 * var(--motion-stagger)); }
+  [data-enter="forward"] { --enter-x: 20px; --enter-y: 0px; }
+  [data-enter="back"] { --enter-x: -20px; --enter-y: 0px; }
+  #team [data-new-member] > :is(.pic, .slot-info) { animation: ap-arrive var(--motion-enter) var(--ease); }
+  #sc-detail[data-example-enter] > :is(.sc-head, .d-mems, .stats) { animation: ap-arrive var(--motion-enter) var(--ease); }
+  #sc-detail .bar > span { transform-origin: left center; }
+  #sc-detail[data-example-enter] .bar > span,
+  #sc-detail[data-example-enter] .shares .sc-meter::before {
+    animation: ap-bar-grow var(--motion-bar) var(--ease);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .home .menu-card i { transition: transform var(--motion) var(--ease); }
+  .home .menu-card:hover i { transform: translateX(6px); }
+}
+
+/* ===== 누름·선택·스크롤 피드백 ===== */
+.tabs [role=tab][aria-selected="true"], .seg label:has(input:checked) { box-shadow: inset 0 -3px currentColor; }
+@media screen {
+  .topbar[data-scroll-motion] { transition: box-shadow var(--motion) var(--ease); }
+  .topbar[data-scrolled]:not([data-scroll-hidden]) { box-shadow: 0 3px 12px var(--shadow); }
+  @media (max-width: 1023.98px) {
+    .topbar[data-scroll-motion] { position: sticky; }
+    html:has(.topbar[data-scroll-motion]) { scroll-padding-top: calc(var(--scroll-header, var(--top)) + 8px); }
+  }
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  /* 스크롤 등장: 아래 끝에서 올라오는 만큼 또렷해지고, 올리면 같은 길로 물러납니다. 스크롤 위치만 따르므로 다시 그려도 되풀이되지 않습니다. */
+  @keyframes ap-scroll-arrive { from { opacity: .15; translate: 0 36px; } }
+  @supports (animation-timeline: view()) {
+    :is([data-scroll-reveal], .card-group):not(:focus-within, :target, :has(:target)) {
+      animation: ap-arrive var(--motion-enter) var(--ease) var(--enter-delay, 0ms) backwards, ap-scroll-arrive linear backwards;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% entry min(100%, 180px);
+    }
+    :is([data-scroll-reveal], .card-group):not([data-enter]) { animation-name: none, ap-scroll-arrive; }
+    @media (min-width: 1180px) { .how [data-scroll-reveal]:not(#_) { animation: none; } } /* 두 단으로 나뉜 구역은 위치 계산이 어긋나 흐리게 남으므로 끕니다 */
+  }
+  @keyframes ap-scroll-progress { to { transform: scaleX(1); } }
+  @supports (animation-timeline: scroll()) {
+    .topbar[data-scroll-motion]::after {
+      content: ""; position: absolute; inset: 100% 0 auto; height: 2px;
+      background: var(--chrome-bar); pointer-events: none; transform: scaleX(0); transform-origin: left;
+      animation: ap-scroll-progress auto linear both; animation-timeline: scroll(root block);
+    }
+  }
+  @media (max-width: 1023.98px) {
+    .topbar[data-scroll-motion] {
+      transition: transform var(--motion-drawer) var(--ease), box-shadow var(--motion) var(--ease);
+    }
+    .topbar[data-scroll-hidden]:not(:focus-within) { transform: translateY(-100%); }
+    .topbar[data-scroll-immediate], .topbar:focus-within { transition: none; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  :is(button.primary:not(.card-btn, :disabled, [aria-disabled="true"]), .menu-card, .dps-preview a, .tile:not(:disabled, [aria-disabled="true"])):hover:not(:active),
+  .card:has(.card-btn):hover:not(:has(.card-btn:active)) {
+    --lift-shadow: 0 4px 12px var(--shadow);
+    transform: translateY(-2px);
+    box-shadow: var(--lift-shadow);
+  }
+}
+@media (forced-colors: none) {
+  @keyframes ap-select {
+    from { box-shadow: var(--lift-shadow, 0 0 0 transparent), inset 0 0 0 3px currentColor; }
+    to { box-shadow: var(--lift-shadow, 0 0 0 transparent), inset 0 0 0 0 transparent; }
+  }
+  [data-selection-feedback] { animation: ap-select var(--motion-exit) var(--ease); }
+}
+@media (forced-colors: active) {
+  .topbar[data-scroll-motion]::after { background: Highlight; forced-color-adjust: none; }
 }
 
 /* 판단에 쓰는 정보는 13px, 날짜·출처·배지만 12px */

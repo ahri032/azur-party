@@ -70,6 +70,7 @@
     import { renderCredits, dateInSeoul, calcFreshnessWarning, groupName } from './ui.js';
     import { valueOf, valueLabel, fmt } from './dps-values.js';
     const get = (url) => fetch(url).then((r) => r.ok ? r.json() : null).catch(() => null);
+    const previewStart = performance.now();
     const [data, dps] = await Promise.all([get('data.json'), get('dps.json')]);
     renderCredits(document.getElementById('credits'), data?.version);
     const scenarios = (dps?.scenarios ?? []).filter((s) => valueOf(s) != null)
@@ -109,6 +110,7 @@
       const warning = document.getElementById('preview-warning');
       warning.textContent = calcFreshnessWarning(data?.version, day);
       warning.hidden = !warning.textContent;
+      list.style.setProperty('--preview-delay', `${Math.max(0, 200 - (performance.now() - previewStart))}ms`);
       document.getElementById('preview').hidden = false;
     }
   </script>

@@ -54,7 +54,7 @@
           </nav>
         </details>
         <div class="guide-body">
-          <section aria-labelledby="h-order">
+          <section aria-labelledby="h-order" data-scroll-reveal>
             <h2 id="h-order">추천 순서</h2>
             <ol>
               <li>메인 딜러가 성결기 전에 필요한 각인을 모두 채우는 파티만 추천해요. 규칙이 확인되지 않은 경우는 가장 나쁜 경우로 판단하고, 동료의 각인 소모는 보지 않아요. 가진 캐릭터·키보로 채울 수 있는 파티가 하나도 없을 때만 「각인이 부족한 파티」라고 표시하고 많이 채우는 순서로 보여 줘요.</li>
@@ -64,12 +64,12 @@
             </ol>
           </section>
 
-          <section aria-labelledby="h-rules">
+          <section aria-labelledby="h-rules" data-scroll-reveal>
             <h2 id="h-rules">각인 규칙</h2>
             <ul id="rules"><li class="muted">불러오는 중…</li></ul>
           </section>
 
-          <section aria-labelledby="assume">
+          <section aria-labelledby="assume" data-scroll-reveal>
             <h2 id="assume" tabindex="-1">공통 가정</h2>
             <p class="small muted">화력 비교값(추천 카드의 막대)은 아래 가정으로 계산했어요. 계산 예시마다 다른 가정은 DPS 계산기의 각 예시 안에 있어요.</p>
             <dl id="plain" class="terms"><dt class="muted">불러오는 중…</dt></dl>
@@ -77,7 +77,7 @@
             <ul id="assumptions"></ul></details>
           </section>
 
-          <section aria-labelledby="h-terms">
+          <section aria-labelledby="h-terms" data-scroll-reveal>
             <h2 id="h-terms">용어</h2>
             <dl class="terms">
               <dt>화력 비교값</dt><dd>계산 모델이 공통 가정으로 계산한 DPS예요. 피해를 계산하지 못한 행동은 빠져서 낮아지고, 성결기는 에너지가 찰 때만 쓰는 것으로 어림잡아서 실제 값과는 달라요. 같은 가정끼리 비교할 때만 써요.</dd>
@@ -92,17 +92,17 @@
             </dl>
           </section>
 
-          <section aria-labelledby="h-limits">
+          <section aria-labelledby="h-limits" data-scroll-reveal>
             <h2 id="h-limits">데이터 한계</h2>
             <ul id="limits"><li class="muted">불러오는 중…</li></ul>
           </section>
 
-          <section aria-labelledby="data">
+          <section aria-labelledby="data" data-scroll-reveal>
             <h2 id="data" tabindex="-1">데이터 정보</h2>
             <dl id="info" class="terms"></dl>
           </section>
 
-          <section aria-labelledby="license">
+          <section aria-labelledby="license" data-scroll-reveal>
             <h2 id="license" tabindex="-1">이용 조건</h2>
             <ul>
               <li>이 사이트와 여기 실린 계산 수치는 비영리 목적으로만 이용할 수 있어요.</li>
@@ -149,7 +149,11 @@
     $('info').innerHTML = `<dt>데이터 기준일</dt><dd>${esc(data?.version ?? '—')}</dd>
       <dt>화력 비교값 계산 모델 / 계산일</dt><dd><code translate="no">${esc(rank?.meter ?? '—')}</code> / ${esc(dateInSeoul(rank?.generated) ?? '—')}</dd>
       <dt>계산 예시 계산 모델 / 계산일</dt><dd><code translate="no">${esc(dps?.meter ?? '—')}</code> / ${esc(dateInSeoul(dps?.generated) ?? '—')}</dd>`;
-    document.getElementById(location.hash.slice(1))?.scrollIntoView(); // 내용을 채우며 밀린 만큼 다시 맞춘다
+    const target = document.getElementById(location.hash.slice(1));
+    if (target) {
+      dispatchEvent(new Event('ap:scroll-to'));
+      target.scrollIntoView(); // 내용을 채우며 밀린 만큼 다시 맞춘다
+    }
   </script>
   <script>
     const compactGuide = matchMedia('(max-width: 639px)');

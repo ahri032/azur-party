@@ -42,7 +42,7 @@
       <p id="live" class="vh" role="status"></p>
       <div id="sim" class="sim" hidden>
         <div class="sim-in">
-          <section class="panel" aria-labelledby="h-party">
+          <section class="panel" aria-labelledby="h-party" data-scroll-reveal>
             <h2 id="h-party">파티</h2>
             <div class="sim-fields">
               <label>메인 딜러 <select id="dealer"></select></label>
@@ -50,7 +50,7 @@
             </div>
             <div id="members" class="d-mems"></div>
           </section>
-          <form id="settings" class="panel" aria-labelledby="h-foe" novalidate>
+          <form id="settings" class="panel" aria-labelledby="h-foe" novalidate data-scroll-reveal>
             <h2 id="h-foe">적과 전투 시간</h2>
             <div class="sim-fields">
               <label>적 레벨 <input id="foe-level" type="number" inputmode="numeric" min="1" max="200" step="1" value="85" required></label>
@@ -66,7 +66,7 @@
             <p class="hint">방어력을 비우면 적 레벨로 계산해요. 아군 레벨은 80으로 고정이에요. 자세 게이지는 크리샤 값을 그대로 써요.</p>
             <button type="button" id="foe-reset">처음 값으로</button>
           </form>
-          <section class="panel" aria-labelledby="h-build">
+          <section class="panel" aria-labelledby="h-build" data-scroll-reveal>
             <h2 id="h-build">조율과 장비</h2>
             <div id="builds" class="sim-orders"></div>
             <div class="row"><button type="button" id="gear-search" class="primary">가장 높은 장비 조합 찾기</button><button type="button" id="build-reset">조율과 장비 빼기</button></div>
@@ -75,7 +75,7 @@
             <details id="gear-detail" class="fold"><summary>고른 장비와 빠진 효과</summary><div id="gear-body"></div></details>
             <details id="cons-detail" class="fold"><summary>조율 단계마다 달라지는 화력</summary><div id="cons-body"></div></details>
           </section>
-          <section class="panel" aria-labelledby="h-order">
+          <section class="panel" aria-labelledby="h-order" data-scroll-reveal>
             <h2 id="h-order">행동 순서</h2>
             <p class="hint">3번, 2번, 1번 차례로 나와서 아래 순서대로 행동해요.</p>
             <div id="orders" class="sim-orders"></div>

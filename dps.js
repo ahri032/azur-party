@@ -51,7 +51,7 @@ function shareHtml(s) {
   if (!rows.length) return '';
   const bySlot = [...Map.groupBy(rows, (r) => r.slot)].sort((a, b) => a[0] - b[0]);
   const top = rows[0].share;
-  return `<h3>캐릭터·스킬별 피해 비율</h3><div class="shares">${bySlot.map(([slot, list]) => `<section><h4>${esc(list[0].who)} <b>${list.reduce((n, r) => n + r.share, 0).toFixed(1)}%</b> <span class="small muted">${esc(slot)}번 · 키보 포함</span></h4>
+  return `<h3>캐릭터·스킬별 피해 비율</h3><div class="shares" data-scroll-reveal>${bySlot.map(([slot, list]) => `<section><h4>${esc(list[0].who)} <b>${list.reduce((n, r) => n + r.share, 0).toFixed(1)}%</b> <span class="small muted">${esc(slot)}번 · 키보 포함</span></h4>
     <ul>${list.map((r) => `<li><span>${esc(act(r.action))}</span> <b>${r.share.toFixed(1)}%</b><i class="sc-meter${r.action === 'kibo' ? ' seg-kibo-meter' : ''}" style="--w:${((r.share / top) * 100).toFixed(1)}%" aria-hidden="true"></i></li>`).join('')}</ul></section>`).join('')}</div>
     <p class="small muted">계산한 피해만의 비율이에요. 막대는 가장 큰 스킬을 기준으로 그렸어요.${Math.abs(total / (s.damage || total) - 1) > 0.01 ? ' 전투 시작 준비 구간의 피해도 들어 있어 위의 총 피해와 합이 조금 달라요.' : ''}</p>`;
 }
@@ -88,7 +88,7 @@ function detailHtml(s) {
     </details>
 
     <h3>피해 내역</h3>
-    <div class="bars">
+    <div class="bars" data-scroll-reveal>
       ${bar('누가 넣었나', GROUP.map(([k, l]) => [k, l, s.by_group?.[k] ?? 0]), total)}
       ${bar('어떤 피해인가', KIND.map(([k, l]) => [k, l, s.by_kind?.[k] ?? 0]), total)}
     </div>
@@ -146,13 +146,17 @@ async function main() {
 
   const fromHash = () => { try { return decodeURIComponent(location.hash.slice(1)); } catch { return ''; } }; // 깨진 주소면 첫 시나리오
   let cur = byId.has(fromHash()) ? fromHash() : String(scenarios[0].id);
+  let renderedExample;
   const show = (id, focus) => {
+    const detail = $('sc-detail');
     cur = id;
     $('sc-list').querySelectorAll('.sc-item').forEach((b) => b.setAttribute('aria-pressed', b.dataset.id === id));
-    const folds = [...$('sc-detail').querySelectorAll('details.fold')].map((d) => d.open); // 시나리오를 바꿔도 펼침 유지
-    $('sc-detail').innerHTML = detailHtml(byId.get(id));
-    $('sc-detail').hidden = false;
-    $('sc-detail').querySelectorAll('details.fold').forEach((d, i) => { d.open = folds[i] ?? false; });
+    const folds = [...detail.querySelectorAll('details.fold')].map((d) => d.open); // 시나리오를 바꿔도 펼침 유지
+    detail.toggleAttribute('data-example-enter', renderedExample !== id);
+    detail.innerHTML = detailHtml(byId.get(id));
+    detail.hidden = false;
+    detail.querySelectorAll('details.fold').forEach((d, i) => { d.open = folds[i] ?? false; });
+    renderedExample = id;
     if (focus) $('detail-title').focus();
   };
   // 정렬·메인 딜러 필터(B5)

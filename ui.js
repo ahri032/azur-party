@@ -222,6 +222,11 @@ async function main() {
   const usableKibo = () => st.ownedKibo.filter((id) => !st.skipKibo.includes(id));
   const bothFixed = () => st.mates.every((x) => x != null);
 
+  const selectionFeedback = (selector) => document.querySelector(selector)?.setAttribute('data-selection-feedback', '');
+  const focusChip = (selector, changed = true) => {
+    document.querySelector(selector)?.focus();
+    if (changed) selectionFeedback(selector);
+  };
   const chipBtn = (grp, val, label, dot) => `<button type="button" class="${cls('fchip', flt[grp] === val && 'on')}" aria-pressed="${flt[grp] === val}" data-f="${grp}" data-v="${esc(val)}">${dot ? `<i class="${esc(`gem el-${val ?? 'none'}`)}" aria-hidden="true"></i>` : ''}${esc(label)}</button>`;
   function renderFilters() {
     $('f-el').innerHTML = chipBtn('el', 'all', '전체') + Object.entries(KO_ELEMENT).map(([e, ko]) => chipBtn('el', e, ko, true)).join('') + chipBtn('el', 'none', '무', true);
@@ -276,7 +281,7 @@ async function main() {
     if (!el) return;
     st.foe = st.foe.includes(el) ? st.foe.filter((x) => x !== el) : [...st.foe, el].slice(-2); // 세 번째를 고르면 먼저 고른 것이 빠진다
     persist(); renderFoe();
-    document.querySelector(`[data-foe-el="${el}"]`).focus();
+    focusChip(`[data-foe-el="${el}"]`);
     say(st.foe.length ? `${st.foe.map(elName).join('·')} 속성 적의 상성을 표시했어요` : '적 속성을 지웠어요');
   });
   renderFoe();
@@ -410,6 +415,7 @@ async function main() {
       ${card ? `<span class="grown-value">${card.short ? '<em class="badge pend">각인 부족</em>' : ''}${v == null ? '<span class="small muted">화력 계산 안 됨</span>'
         : `<span class="small muted">화력 비교값${est ? ` <em class="${cls('badge', !guess && 'measured')}">${guess ? '추정' : '측정'}</em>` : ''}</span><strong>${guess ? '약 ' : ''}${fmt(v)}</strong>`}</span>` : ''}</button></li>`;
   }
+  let dealerTilesShown = false;
   function renderBoard() {
     renderGrown(); renderFree(); renderMulti();
     $('board-hint').hidden = ui.mark;
@@ -430,6 +436,11 @@ async function main() {
           return `<span class="${cls('need', holdChoice && 'need-hold-choice')}" title="${esc(text)}"><span class="need-gems">${n.elements.map((e) => `<i class="${esc(`gem el-${e}`)}"></i>`).join('')}</span><span><span class="need-elements">${esc(elements)}</span> <span class="need-quantity">${esc(quantity)}</span></span></span>`;
         }).join('') : '<span>확인된 필요 각인 없음</span>'}</span></button>`;
     }).join('') || '<p class="muted empty-state">맞는 딜러가 없어요. 필터를 「전체」로 바꿔 보세요.</p>';
+    if (!dealerTilesShown) {
+      const tiles = [...$('board-tiles').querySelectorAll('.dtile')].slice(0, 4);
+      tiles.forEach((tile, i) => { tile.dataset.enter = i + 1; });
+      dealerTilesShown = tiles.length > 0;
+    }
   }
   function renderSteps() {
     const s = step();
@@ -467,6 +478,8 @@ async function main() {
     $('bar-jump').href = s === 'gear' ? '#gear-title' : '#recs-title';
     $('bar-jump').innerHTML = `${s === 'gear' ? '장비' : rankReady ? `추천 ${cards.length}개` : '추천'} <span aria-hidden="true">↓</span>`;
   }
+  const stagePanels = { dealer: 'board-title', party: 'recs', gear: 'gear-sec' };
+  let renderedStage;
   function renderStage() {
     const s = step();
     $('board').hidden = s !== 'dealer';
@@ -476,6 +489,14 @@ async function main() {
     renderSteps(); renderBar();
     if (s === 'dealer') renderBoard();
     renderGear();
+    if (renderedStage !== s) {
+      if (renderedStage) {
+        delete $(stagePanels[renderedStage]).dataset.enter;
+        const stages = Object.keys(stagePanels);
+        $(stagePanels[s]).dataset.enter = stages.indexOf(s) > stages.indexOf(renderedStage) ? 'forward' : 'back';
+      }
+      renderedStage = s;
+    }
     // 공유 링크: 정한 파티가 있으면 주소 해시에 남긴다.
     history.replaceState(null, '', st.party || guest ? `#${[st.party && partyHash().slice(1), guest].filter(Boolean).join('&')}` : location.pathname + location.search);
     if (!$('share-url').hidden) $('share-url').value = shareUrl(); // 열린 링크 칸도 지금 파티로
@@ -502,6 +523,7 @@ async function main() {
       }).join('');
   }
 
+  let renderedMembers = [];
   function renderTeam() {
     renderCompare(); renderSaved(); renderSwap();
     const base = [st.dealerId, ...st.mates].map((id) => (id != null ? { charId: id, kiboId: null } : null));
@@ -521,7 +543,7 @@ async function main() {
       const c = charById.get(s.charId);
       const k = s.kiboId ? kiboById.get(s.kiboId) : null;
       const tags = roleTags(i, cur);
-      return `<div class="slot">${head}${portrait('char', c.id, c.name_ko, c.elements[0], 'tall', true)}
+      return `<div class="slot"${step() !== 'dealer' && renderedMembers[i] !== s.charId ? ' data-new-member' : ''}>${head}${portrait('char', c.id, c.name_ko, c.elements[0], 'tall', true)}
         <div class="slot-info"><span class="slot-name">${esc(ownedName(c, st.ownedChars))}</span>
         <span class="badges">${c.elements.map((e) => `<span class="${esc(`elb el-${e}`)}">${elName(e)}</span>`).join('')}${CLASSES[c.class_label] ? `<span class="clb">${CLASSES[c.class_label]}</span>` : ''}</span>
         ${foeTag(c.elements)}
@@ -531,6 +553,7 @@ async function main() {
           ${cur ? `<select data-slot="${i}" aria-label="${i + 1}번 키보 바꾸기">${kiboOpts(cur, i)}</select>` : '<span class="small muted">추천 카드를 고르면 정해져요</span>'}
         </div></div>`;
     }).join('');
+    renderedMembers = step() === 'dealer' ? [] : slots.map((slot) => slot?.charId);
   }
 
   const names = (card) => card.slots.map((s) => charById.get(s.charId).name_ko).join(' · ');
@@ -816,8 +839,11 @@ async function main() {
 
   $('diverse').checked = st.diverse;
   $('diverse').addEventListener('change', (e) => { st.diverse = e.target.checked; refresh(); say(countText()); });
+  let renderedRecommendations = new Set();
   function renderCards() { $('diverse-row').hidden = bothFixed(); drawCards(); renderRecruit(); }
   function drawCards() {
+    const previous = renderedStage === 'party' ? renderedRecommendations : new Set();
+    renderedRecommendations = new Set();
     selIdx = -1; cur = null;
     if ($('drawer').open) $('drawer').close();
     $('recs-title').textContent = bothFixed() ? '추천 키보 배치' : '추천 동료';
@@ -847,10 +873,15 @@ async function main() {
     cards.forEach((card, i) => {
       const html = cardHtml(card, i, top, !sameTags);
       if (card.healAlt) groups.at(-1).alternatives.push(html);
-      else groups.push({ html, alternatives: [] });
+      else groups.push({ html, alternatives: [], key: partyKey(card.slots) });
     });
-    $('cards').innerHTML = failed + note + shortNote + legend + commonHtml + groups.map(({ html, alternatives }, i) =>
-      `<div class="card-group">${html}${alternatives.length ? `<details class="healing-alts"><summary>${i + 1}위 회복 대안 보기</summary>${alternatives.join('')}</details>` : ''}</div>`).join('');
+    let entering = 0;
+    const visible = step() === 'party';
+    $('cards').innerHTML = failed + note + shortNote + legend + commonHtml + groups.map(({ html, alternatives, key }, i) => {
+      const enter = visible && !previous.has(key) && entering < 4 ? ` data-enter="${++entering}"` : '';
+      if (visible) renderedRecommendations.add(key);
+      return `<div class="card-group"${enter}>${html}${alternatives.length ? `<details class="healing-alts"><summary>${i + 1}위 회복 대안 보기</summary>${alternatives.join('')}</details>` : ''}</div>`;
+    }).join('');
   }
 
   // 순위용 부분 DPS(공통 가정) 설명 + 같은 파티(캐릭터·키보·칸 순서)를 측정한 시나리오.
@@ -909,7 +940,7 @@ async function main() {
     const name = e.target.closest('[data-gear]')?.dataset.gear;
     if (!name) return;
     setGear(st.gear.includes(name) ? st.gear.filter((x) => x !== name) : [...st.gear, name]);
-    document.querySelector(`[data-gear="${CSS.escape(name)}"]`)?.focus();
+    focusChip(`[data-gear="${CSS.escape(name)}"]`);
   });
   renderOwnGear();
 
@@ -943,7 +974,7 @@ async function main() {
     if (!id) return;
     multi.dealers = multi.dealers.includes(id) ? multi.dealers.filter((x) => x !== id) : [...multi.dealers, id].slice(-3);
     clearMulti();
-    document.querySelector(`[data-multi="${id}"]`)?.focus();
+    focusChip(`[data-multi="${id}"]`);
   });
   $('multi-go').addEventListener('click', async () => {
     const run = ++multi.run, share = $('multi-kibo').checked;
@@ -1088,7 +1119,11 @@ async function main() {
     if (step() === 'party') say(`추천 ${cards.length}개`);
   }
   const countText = () => (rankReady ? `추천 ${cards.length}개` : '추천을 계산하는 중');
-  const motion = () => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
+  const scrollToControl = (element, block) => {
+    dispatchEvent(new Event('ap:scroll-to'));
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    element.scrollIntoView({ behavior, block });
+  };
 
   // 고르기 패널
   const tabs = { char: [$('tab-char'), $('pane-char')], kibo: [$('tab-kibo'), $('pane-kibo')] };
@@ -1124,9 +1159,10 @@ async function main() {
   const onFilter = (e) => {
     const b = e.target.closest('[data-f]');
     if (!b) return;
+    const changed = flt[b.dataset.f] !== b.dataset.v;
     flt[b.dataset.f] = b.dataset.v;
     renderFilters(); renderPicker(); say(`캐릭터 ${tileCount('char-tiles')}명`);
-    document.querySelector(`[data-f="${b.dataset.f}"][data-v="${b.dataset.v}"]`)?.focus();
+    focusChip(`[data-f="${b.dataset.f}"][data-v="${b.dataset.v}"]`, changed);
   };
   $('f-el').addEventListener('click', onFilter);
   $('f-cls').addEventListener('click', onFilter);
@@ -1158,6 +1194,7 @@ async function main() {
       if (!st.ownedChars.includes(st.dealerId)) st.dealerId = null;
       st.mates = st.mates.map((m) => (st.ownedChars.includes(m) ? m : null));
       refresh();
+      selectionFeedback(`#char-tiles [data-c="${id}"]`);
       return;
     }
     if (!owned || !pickingMate()) return;
@@ -1187,6 +1224,7 @@ async function main() {
     if (owned && !releasePartyForOwnership((slot) => slot.kiboId === id)) return;
     st.ownedKibo = owned ? st.ownedKibo.filter((x) => x !== id) : [...st.ownedKibo, id];
     refresh();
+    selectionFeedback(`#kibo-tiles [data-k="${CSS.escape(id)}"]`);
   });
   $('all-chars').addEventListener('click', () => { st.ownedChars = data.characters.map((c) => c.id); refresh(); });
   $('all-kibo').addEventListener('click', () => { st.ownedKibo = data.kibo.map((k) => k.id); refresh(); });
@@ -1201,8 +1239,9 @@ async function main() {
   $('f-kel').addEventListener('click', (e) => {
     const b = e.target.closest('[data-kel]');
     if (!b) return;
+    const changed = flt.kel !== b.dataset.kel;
     flt.kel = b.dataset.kel; renderKiboFilter(); renderPicker(); say(`키보 ${tileCount('kibo-tiles')}개`);
-    document.querySelector(`[data-kel="${b.dataset.kel}"]`)?.focus();
+    focusChip(`[data-kel="${b.dataset.kel}"]`, changed);
   });
   $('kibo-effect').addEventListener('change', (e) => { flt.keff = e.target.value; renderPicker(); say(`키보 ${tileCount('kibo-tiles')}개`); });
   function renderKiboFilter() {
@@ -1228,7 +1267,7 @@ async function main() {
     ui.pick = +b.dataset.pick; ui.edit = null;
     showTab('char'); refresh(); openSheet(`[data-pick="${ui.pick}"]`);
     const t = $('char-search');
-    t.scrollIntoView({ behavior: motion(), block: 'center' });
+    scrollToControl(t, 'center');
     t.focus({ preventScroll: true });
   });
   $('team').addEventListener('change', (e) => {
@@ -1337,7 +1376,7 @@ async function main() {
       document.querySelector('.picker').inert = false;
     }
     ui.edit = 'manual'; showTab('char'); renderPicker(); openSheet();
-    $('edit-owned').scrollIntoView({ behavior: motion(), block: 'center' });
+    scrollToControl($('edit-owned'), 'center');
     $('edit-owned').focus({ preventScroll: true });
     say('내 캐릭터 고르는 중. 타일을 누르면 보유 여부가 바뀌어요.');
   });
@@ -1355,8 +1394,9 @@ async function main() {
     const b = e.target.closest('[data-f]');
     if (!b) return;
     const { f, v } = b.dataset;
+    const changed = flt[f] !== v;
     flt[f] = v; renderBoard();
-    document.querySelector(`.board-filters [data-f="${f}"][data-v="${CSS.escape(v)}"]`)?.focus();
+    focusChip(`.board-filters [data-f="${f}"][data-v="${CSS.escape(v)}"]`, changed);
     say(`딜러 ${boardShown().length}명`);
   });
   $('board-tiles').addEventListener('click', (e) => {
@@ -1366,6 +1406,7 @@ async function main() {
     if (ui.mark) {
       st.grown = st.grown.includes(id) ? st.grown.filter((x) => x !== id) : [...st.grown, id];
       persist(); keepFocus(renderBoard); renderBar();
+      selectionFeedback(`#board-tiles [data-dealer="${id}"]`);
       return;
     }
     if (st.dealerId !== id && !confirmPartyRelease()) return;
@@ -1440,7 +1481,7 @@ async function main() {
     const box = $(e.target.closest('[data-jump]')?.dataset.jump);
     if (!box) return;
     box.open = true;
-    box.scrollIntoView({ behavior: motion(), block: 'start' });
+    scrollToControl(box, 'start');
     box.querySelector('summary').focus({ preventScroll: true });
   });
   $('share').addEventListener('click', () => copy(shareUrl(), $('share'), $('share-url'), '링크를')); // 본문 이동(#gear-title)으로 주소가 바뀌어 있어도 늘 지금 파티

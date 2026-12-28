@@ -83,6 +83,20 @@ function supportHtml(scn, r) {
     <p class="hint">효과가 끝날 때까지 범위 안에 있다고 보고, 넘치는 회복과 덮어쓴 보호막도 더한 값이에요. 일반 공격 회복과 가드 보호막은 빠졌어요.</p>`;
 }
 
+// 막대: 다시 그리기 직전에 보이던 위치·길이에서 새 비율로 이어집니다(연속으로 바꿔도 중간 위치에서 이어짐). 수치는 바로 바뀝니다.
+const segments = () => new Map([...$('result').querySelectorAll('.bar')].flatMap((el, i) => [...el.children].map((x) => [`${i} ${x.classList[0]}`, x])));
+const boxes = () => new Map([...segments()].map(([k, x]) => [k, x.getBoundingClientRect()]));
+function moveBars(before) {
+  if (!before.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const css = getComputedStyle(document.documentElement);
+  const timing = { duration: parseFloat(css.getPropertyValue('--motion-bar')), easing: css.getPropertyValue('--ease').trim() };
+  const after = boxes();
+  for (const [k, x] of segments()) {
+    const to = after.get(k), from = before.get(k) ?? { left: to.left, width: 0 };
+    if (to.width && (from.left !== to.left || from.width !== to.width)) x.animate([{ transform: `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})` }, { transform: 'none' }], timing);
+  }
+}
+
 function render() {
   const set = settings();
   if (!set) return;
@@ -94,6 +108,7 @@ function render() {
   const { rows } = skillShare(r.timeline.map((t) => ({ ...t, who: t.slot ? who(party[t.slot - 1]) : '' })));
   const first = r.timeline.findIndex((t) => t.cycle === 2);
   const shown = r.timeline.slice(0, first < 0 ? undefined : first).filter((t) => t.action !== 'cycle');
+  const before = boxes();
   $('result').innerHTML = `<h2>결과</h2>
     <dl class="stats"><div><dt>화력 비교값</dt><dd class="big">${fmt(r.dps)}</dd></div>
       <div><dt>기본 설정과 차이</dt><dd>${gainText(gain)}</dd></div>
@@ -107,6 +122,7 @@ function render() {
       <div><table class="sim-tl"><thead><tr><th scope="col">캐릭터</th><th scope="col">행동</th><th scope="col" class="num">시간</th><th scope="col" class="num">피해</th></tr></thead><tbody>${shown.map((t) => `<tr>
         <td>${t.slot ? esc(who(party[t.slot - 1])) : '적'}</td><td>${esc(act(t.action))}</td>
         <td class="num">${+t.start.toFixed(1)}→${+t.end.toFixed(1)}초</td><td class="num">${t.damage ? fmt(t.damage) : '—'}</td></tr>`).join('')}</tbody></table></div></details>`;
+  moveBars(before);
   $('live').textContent = `화력 비교값 ${fmt(r.dps)}`;
   renderGear(gear);
   renderCons(set);
