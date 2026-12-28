@@ -48,6 +48,7 @@
   :root:not([data-theme="light"]) { color-scheme: dark; }
 }
 :root[data-theme="dark"] { color-scheme: dark; }
+:root[data-only-light] { color-scheme: only light; }
 /* 상단 막대 색은 등록된 색 속성으로 둬서 :root에서 라이트/다크 값이 정해진 뒤 물려받게 합니다.
    (테마 선택 상자는 어두운 펼침 목록을 위해 color-scheme: dark라서, 등록하지 않으면 라이트 화면에서도 다크 값으로 풀립니다.) */
 @property --chrome { syntax: "<color>"; inherits: true; initial-value: #161618; }
@@ -415,7 +416,10 @@ details > summary:hover { color: var(--accent); }
 .bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--raise); border: 1px solid var(--line); }
 .legend { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: var(--space-2); }
-.seg-main { background: var(--damage-main); } .seg-direct { background: var(--accent); } .seg-allies, .seg-overlimit { background: var(--gold); } .seg-kibo { background: var(--damage-kibo); }
+.seg-main { --seg: var(--damage-main); } .seg-direct { --seg: var(--accent); } .seg-allies, .seg-overlimit { --seg: var(--gold); } .seg-kibo { --seg: var(--damage-kibo); }
+/* 휴대폰 브라우저의 강제 다크는 칠하는 크기에 따라 색을 다르게 바꿔서, 범례 칸과 막대를 같은 크기로 칠하고 잘라 냅니다. */
+.sw, .bar span { position: relative; overflow: hidden; }
+.sw::before, .bar span::before { content: ""; position: absolute; top: 0; left: 0; width: 1200px; height: 40px; background: var(--seg); }
 .bar span + span { margin-inline-start: var(--space-1); }
 .bar span { flex-shrink: 1; }
 .tl { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
@@ -1039,8 +1043,8 @@ details > summary::before { transition: transform var(--motion) var(--ease); }
 /* ===== 화면 모션 ===== */
 #result .bar > span { transform-origin: left center; }
 #sc-detail .shares .sc-meter::before {
-  content: ""; display: block; width: var(--w); height: 100%;
-  border-radius: inherit; background: var(--accent); transform-origin: left center;
+  content: ""; display: block; height: 100%; clip-path: inset(0 calc(100% - var(--w)) 0 0 round 999px); /* 폭 대신 잘라서 짧은 막대도 긴 막대와 같은 색으로 칠해지게(강제 다크는 작은 칠을 다르게 바꿈) */
+  background: var(--accent); transform-origin: left center;
 }
 #sc-detail .shares .seg-kibo-meter::before { background: var(--damage-kibo); }
 #sc-detail .shares .sc-meter { background-image: none; }

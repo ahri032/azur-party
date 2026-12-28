@@ -145,8 +145,9 @@ async function main() {
     mates: [null, null], // 2·3번 칸에 직접 넣은 동료. 둘 다 있으면 키보만 추천
     purpose: saved.purpose === 'field' ? 'field' : 'boss',
     noteOff: saved.noteOff === true, // "모두 보유로 계산" 안내를 닫았는지
-    // 키운 캐릭터(메인 딜러로 쓸 수 있는 캐릭터만). 보유에서 빼도 표시는 남기고 화면에서만 뺀다.
-    grown: Array.isArray(saved.grown) ? [...new Set(saved.grown)].filter((id) => charById.has(id) && charById.get(id).dealer !== false) : [],
+    // 키운 캐릭터(서포터·기본 지급 포함). 보유에서 빼도 표시는 남기고 화면에서만 뺀다.
+    grown: Array.isArray(saved.grown) ? [...new Set(saved.grown)].filter((id) => charById.has(id)) : [],
+    grownOnly: saved.grownOnly === true, // 추천 동료도 키운 캐릭터 안에서만 고른다
     // 추천에서만 뺀 동료·키보(보유는 그대로). 되돌릴 때까지 모든 딜러의 추천에 적용한다.
     diverse: saved.diverse === true, // 같은 동료가 몰리지 않게 보기
     gear: Array.isArray(saved.gear) ? [...new Set(saved.gear)].filter((x) => data.equipment?.items.some((it) => it.name === x)) : null, // 가진 장비 이름. null이면 전부로 추천
@@ -185,7 +186,7 @@ async function main() {
   if (sharedOwned) {
     guest = ownedHash(sharedOwned, allChars, allKibo);
     Object.assign(st, sharedOwned, { dealerId: null, mates: [null, null], party: null, base: null, skipChars: [], skipKibo: [], saved: [] });
-    st.grown = st.grown.filter((id) => charById.get(id).dealer !== false);
+    st.grownOnly = false;
     setData();
   }
   // 공유 링크는 저장값보다 우선. 처음 열 때와, 같은 화면에서 주소만 바뀔 때 같이 쓴다.
@@ -205,7 +206,7 @@ async function main() {
   const flt = { el: 'all', cls: 'all', kel: 'all', keff: '', bel: 'all', bcls: 'all' }; // b로 시작하면 딜러 선택판
   const partyHash = () => `#p=${encodeURIComponent(partyKey(st.party))}&m=${st.purpose}`;
   const shareUrl = () => location.origin + location.pathname + location.search + (st.party ? partyHash() : '');
-  const persist = () => guest || save({ ownedChars: st.ownedChars, ownedKibo: st.ownedKibo, dealerId: st.dealerId, mates: st.mates, purpose: st.purpose, foe: st.foe, diverse: st.diverse, gear: st.gear, noteOff: st.noteOff, grown: st.grown, skipChars: st.skipChars, skipKibo: st.skipKibo, base: st.base && partyKey(st.base), saved: st.saved, party: st.party && partyKey(st.party), constellation: st.constellation });
+  const persist = () => guest || save({ ownedChars: st.ownedChars, ownedKibo: st.ownedKibo, dealerId: st.dealerId, mates: st.mates, purpose: st.purpose, foe: st.foe, diverse: st.diverse, gear: st.gear, noteOff: st.noteOff, grown: st.grown, grownOnly: st.grownOnly, skipChars: st.skipChars, skipKibo: st.skipKibo, base: st.base && partyKey(st.base), saved: st.saved, party: st.party && partyKey(st.party), constellation: st.constellation });
   // 단계: ① 딜러(선택판) ② 파티(추천) ③ 장비(정한 파티)
   const step = () => (ui.board || !st.dealerId ? 'dealer' : st.party ? 'gear' : 'party');
   const stepTitle = { dealer: 'board-title', party: 'recs-title', gear: 'gear-title' }; // 단계별 보이는 제목
@@ -218,7 +219,10 @@ async function main() {
     return true;
   };
   // 추천에 쓸 수 있는 것 = 보유 − 추천에서 뺀 것. 직접 넣은 동료는 뺀 목록에 있어도 쓴다(고를 때 목록에서 지움).
-  const usableChars = () => st.ownedChars.filter((id) => !st.skipChars.includes(id));
+  const isGrown = (id) => st.grown.includes(id) && st.ownedChars.includes(id);
+  const grownChars = () => st.ownedChars.filter((id) => isGrown(id) && !st.skipChars.includes(id));
+  const grownOnly = () => st.grownOnly && st.grown.some(isGrown);
+  const usableChars = () => st.ownedChars.filter((id) => !st.skipChars.includes(id) && (!grownOnly() || isGrown(id) || st.mates.includes(id)));
   const usableKibo = () => st.ownedKibo.filter((id) => !st.skipKibo.includes(id));
   const bothFixed = () => st.mates.every((x) => x != null);
 
@@ -355,22 +359,26 @@ async function main() {
   const needCache = new Map();
   const needsOf = (id) => { if (!needCache.has(id)) needCache.set(id, analyzeDealer(data, id).needs); return needCache.get(id); };
   const dealers = data.characters.filter((c) => c.dealer !== false);
-  const isGrown = (id) => st.grown.includes(id) && st.ownedChars.includes(id);
+  // 표시하는 동안에는 서포터까지 모든 캐릭터를 보여 준다.
+  const boardChars = () => (ui.mark ? data.characters : dealers);
   // 키운 캐릭터를 앞에 둔다. 표시하는 동안에는 누른 타일이 움직이지 않게 원래 순서를 지킨다.
-  const boardShown = () => dealers.filter((c) => (flt.bel === 'all' || (c.elements.length ? c.elements : ['none']).includes(flt.bel)) && (flt.bcls === 'all' || c.class_label === flt.bcls))
+  const boardShown = () => boardChars().filter((c) => (flt.bel === 'all' || (c.elements.length ? c.elements : ['none']).includes(flt.bel)) && (flt.bcls === 'all' || c.class_label === flt.bcls))
     .sort((a, b) => (ui.mark ? 0 : isGrown(b.id) - isGrown(a.id)));
   // 키운 캐릭터마다 그 캐릭터가 메인 딜러인 1위 파티. 한 명에 0.1~0.7초 걸려 한 명씩 나눠 계산하고, 조건이 같으면 다시 쓴다.
   const GROWN_TOP = 3; // 나머지는 접어 둬서 딜러 타일이 너무 밀리지 않게 한다
   let grownCards = new Map(), grownKey = '', grownRun = 0;
   function renderGrown() {
-    const ids = dealers.map((c) => c.id).filter(isGrown);
+    const ids = dealers.map((c) => c.id).filter(isGrown), marked = st.grown.filter(isGrown).length;
     const skipped = st.skipChars.length + st.skipKibo.length;
     const run = ++grownRun; // 새로 그리면 앞서 돌던 계산은 멈춘다
-    const button = `<button id="mark-grown" type="button" class="${cls(ui.mark && 'primary')}">${ui.mark ? '표시 완료' : ids.length ? '표시 바꾸기' : '키운 캐릭터 표시하기'}</button>`;
+    const button = `<button id="mark-grown" type="button" class="${cls(ui.mark && 'primary')}">${ui.mark ? '표시 완료' : marked ? '표시 바꾸기' : '키운 캐릭터 표시하기'}</button>`;
     const box = (body) => { keepFocus(() => { $('grown').innerHTML = `<div class="grown-head"><h3>키운 캐릭터 파티</h3>${button}</div>${body}${skipped && ids.length && !ui.mark ? `<p class="hint">추천에서 뺀 ${skipped}개는 넣지 않았어요. 딜러를 고른 뒤 추천 목록 위에서 되돌릴 수 있어요.</p>` : ''}`; }); };
-    if (ui.mark) { box(`<p class="hint">키운 캐릭터를 아래에서 모두 누르고 「표시 완료」를 누르세요. 지금 ${ids.length}명을 표시했어요.</p>`); return; }
-    if (!ids.length) { box('<p class="hint">키운 캐릭터를 표시해 두면, 그 캐릭터가 메인 딜러인 파티를 여기에 먼저 보여 줘요.</p>'); return; }
-    const key = JSON.stringify([usableChars(), usableKibo(), st.purpose, st.constellation, metaDone]);
+    if (ui.mark) { box(`<p class="hint">서포터와 기본 지급 캐릭터까지, 키운 캐릭터를 아래에서 모두 누르고 「표시 완료」를 누르세요. 지금 ${marked}명을 표시했어요.</p>
+      <div class="row"><button type="button" data-mark-all="1">보이는 캐릭터 모두 표시</button><button type="button" data-mark-all="0">모두 해제</button></div>`); return; }
+    if (!marked) { box('<p class="hint">키운 캐릭터를 모두 표시해 두면, 그 캐릭터들만으로 짠 파티를 여기에 먼저 보여 줘요.</p>'); return; }
+    if (!ids.length) { box('<p class="hint">표시한 캐릭터 중에 메인 딜러로 쓸 캐릭터가 없어요. 「표시 바꾸기」에서 딜러도 골라 주세요.</p>'); return; }
+    const pool = grownChars();
+    const key = JSON.stringify([pool, usableKibo(), st.purpose, st.constellation, metaDone]);
     if (key !== grownKey) { grownCards = new Map(); grownKey = key; }
     const draw = () => {
       const done = metaDone && ids.every((id) => grownCards.has(id));
@@ -381,9 +389,9 @@ async function main() {
       const rest = html.slice(GROWN_TOP);
       const valued = done && rows.some((r) => r.card && partyValue(r.card.slots, rank, est) != null);
       const count = metaDone ? ` ${ids.filter((id) => grownCards.has(id)).length}/${ids.length}` : '';
-      box(`${done ? '' : `<p class="hint">파티 계산 중${count}</p>`}<ol class="grown-list">${html.slice(0, GROWN_TOP).join('')}</ol>
+      box(`${pool.length < 3 || !pool.some((id) => charById.get(id).dealer === false) ? '<p class="hint">동료도 표시한 캐릭터 안에서만 골라요. 키운 서포터나 기본 지급 캐릭터가 있으면 「표시 바꾸기」에서 함께 눌러 주세요.</p>' : ''}${done ? '' : `<p class="hint">파티 계산 중${count}</p>`}<ol class="grown-list">${html.slice(0, GROWN_TOP).join('')}</ol>
         ${rest.length ? `<details class="fold"${open ? ' open' : ''}><summary>키운 캐릭터 파티 ${rest.length}개 더</summary><ol class="grown-list" start="${GROWN_TOP + 1}">${rest.join('')}</ol></details>` : ''}
-        ${valued ? `<p class="hint">캐릭터마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.</p>` : ''}`);
+        ${valued ? `<p class="hint">표시한 ${marked}명 안에서 메인 딜러마다 가장 좋은 파티를 하나씩 골랐어요(${st.purpose === 'boss' ? '보스전' : '필드'} 기준). 순서: 각인 충족 → ${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값. 값은 세 명을 똑같이 키웠다고 보고 계산해서, 동료를 덜 키웠다면 실제는 더 낮아요.</p>` : ''}`);
       return done;
     };
     ids.forEach((id) => { if (metaDone) loadDealer(id); });
@@ -392,7 +400,7 @@ async function main() {
       const id = ids.find((x) => !grownCards.has(x));
       if (id == null) return;
       if (!loaded.has(id)) { loadDealer(id).then(next); return; }
-      grownCards.set(id, partiesFor(id, [null, null])[0] ?? null);
+      grownCards.set(id, partiesFor(id, [null, null], pool)[0] ?? null);
       draw();
       setTimeout(next);
     };
@@ -404,8 +412,8 @@ async function main() {
     const slots = card?.slots ?? [{ charId: dealerId, kiboId: null }];
     const v = card ? partyValue(card.slots, rank, est) : null;
     const guess = card && rank.get(partyKey(card.slots)) == null;
-    const lack = 3 - new Set([dealerId, ...usableChars()]).size;
-    const detail = card === undefined ? '<span class="muted">파티를 계산하는 중…</span>' : !card ? `<span class="muted">${lack > 0 ? `쓸 수 있는 캐릭터가 ${lack}명 더 필요해요` : '만들 수 있는 파티가 없어요'}</span>`
+    const lack = 3 - new Set([dealerId, ...grownChars()]).size;
+    const detail = card === undefined ? '<span class="muted">파티를 계산하는 중…</span>' : !card ? `<span class="muted">${lack > 0 ? `키운 캐릭터가 ${lack}명 더 필요해요` : '만들 수 있는 파티가 없어요'}</span>`
       : `<span class="grown-mates">${slots.slice(1).map((s) => esc(charById.get(s.charId).name_ko)).join(' · ')}</span>
         <span class="small muted">키보 ${slots.map((s) => esc(s.kiboId ? kiboById.get(s.kiboId).name_ko : '없음')).join(' · ')}</span>`;
     return `<li><button type="button" class="${cls('grown-row', card === null && 'none')}" data-grown="${esc(dealerId)}"${card && done ? '' : ' disabled'}>
@@ -419,23 +427,26 @@ async function main() {
   function renderBoard() {
     renderGrown(); renderFree(); renderMulti();
     $('board-hint').hidden = ui.mark;
+    setText($('board-title'), ui.mark ? '키운 캐릭터를 모두 골라 주세요' : '누구를 메인 딜러로 쓸까요?');
+    for (const [id, what] of [['b-el', '속성'], ['b-cls', '직업']]) $(id).setAttribute('aria-label', `${ui.mark ? '캐릭터' : '딜러'} ${what} 필터`);
     // 고를 딜러가 있는 속성·직업만 칩으로 둔다.
-    $('b-el').innerHTML = chipBtn('bel', 'all', '전체 속성') + [...Object.entries(KO_ELEMENT), ['none', '무']].filter(([e]) => dealers.some((c) => (c.elements.length ? c.elements : ['none']).includes(e))).map(([e, ko]) => chipBtn('bel', e, ko, true)).join('');
-    $('b-cls').innerHTML = chipBtn('bcls', 'all', '전체 직업') + Object.entries(CLASSES).filter(([k]) => dealers.some((c) => c.class_label === k)).map(([k, ko]) => chipBtn('bcls', k, ko)).join('');
+    $('b-el').innerHTML = chipBtn('bel', 'all', '전체 속성') + [...Object.entries(KO_ELEMENT), ['none', '무']].filter(([e]) => boardChars().some((c) => (c.elements.length ? c.elements : ['none']).includes(e))).map(([e, ko]) => chipBtn('bel', e, ko, true)).join('');
+    $('b-cls').innerHTML = chipBtn('bcls', 'all', '전체 직업') + Object.entries(CLASSES).filter(([k]) => boardChars().some((c) => c.class_label === k)).map(([k, ko]) => chipBtn('bcls', k, ko)).join('');
     $('board-tiles').innerHTML = boardShown().map((c) => {
       const owned = st.ownedChars.includes(c.id);
       const needs = new Map(needsOf(c.id).map((n) => [needText(n), n]));
       const grown = isGrown(c.id);
       const on = ui.mark ? grown : st.dealerId === c.id;
-      const label = `${c.name_ko}${grown && !ui.mark ? ', 키운 캐릭터' : ''}, ${needs.size ? `${[...needs.keys()].join(', ')} 필요` : '확인된 필요 각인 없음'}${owned ? '' : ', 미보유'}`;
-      return `<button type="button" class="${cls('tile dtile', !owned && 'off', on && 'on')}" data-dealer="${esc(c.id)}" aria-label="${esc(label)}"${ui.mark ? ` aria-pressed="${grown}"` : on ? ' aria-current="true"' : ''}${owned ? '' : ' aria-disabled="true"'}>
+      const support = c.dealer === false; // 표시 중에만 나온다
+      const label = `${c.name_ko}${grown && !ui.mark ? ', 키운 캐릭터' : ''}, ${support ? '서포터' : needs.size ? `${[...needs.keys()].join(', ')} 필요` : '확인된 필요 각인 없음'}${owned ? '' : ', 미보유'}`;
+      return `<button type="button" class="${cls('tile dtile', !owned && 'off', on && 'on')}" data-dealer="${esc(c.id)}" aria-label="${esc(label)}"${ui.mark ? ` aria-pressed="${grown}"` : on ? ' aria-current="true"' : ''}${owned || ui.mark ? '' : ' aria-disabled="true"'}>
         ${portrait('char', c.id, c.name_ko, c.elements[0], 'square', true)}<span class="dt-name">${esc(c.name_ko)}</span>${foeTag(c.elements, true)}${grown && !ui.mark ? '<span class="grown-mark" aria-hidden="true">키움</span>' : ''}
-        <span class="dt-needs" aria-hidden="true">${needs.size ? [...needs].map(([text, n]) => {
+        <span class="dt-needs" aria-hidden="true">${support ? '<span>서포터</span>' : needs.size ? [...needs].map(([text, n]) => {
           const [elements, quantity] = needChip(n);
           const holdChoice = n.kind === 'hold' && n.elements.length > 1;
           return `<span class="${cls('need', holdChoice && 'need-hold-choice')}" title="${esc(text)}"><span class="need-gems">${n.elements.map((e) => `<i class="${esc(`gem el-${e}`)}"></i>`).join('')}</span><span><span class="need-elements">${esc(elements)}</span> <span class="need-quantity">${esc(quantity)}</span></span></span>`;
         }).join('') : '<span>확인된 필요 각인 없음</span>'}</span></button>`;
-    }).join('') || '<p class="muted empty-state">맞는 딜러가 없어요. 필터를 「전체」로 바꿔 보세요.</p>';
+    }).join('') || '<p class="muted empty-state">맞는 캐릭터가 없어요. 필터를 「전체」로 바꿔 보세요.</p>';
     if (!dealerTilesShown) {
       const tiles = [...$('board-tiles').querySelectorAll('.dtile')].slice(0, 4);
       tiles.forEach((tile, i) => { tile.dataset.enter = i + 1; });
@@ -837,6 +848,7 @@ async function main() {
     $('skips').innerHTML = chips.length ? `<span class="small">추천에서 뺀 것</span>${chips.join('')}${chips.length > 1 ? '<button type="button" class="link-btn" data-unskip="all">모두 되돌리기</button>' : ''}` : '';
   }
 
+  $('grown-only').addEventListener('change', (e) => { st.grownOnly = e.target.checked; refresh(); say(countText()); });
   $('diverse').checked = st.diverse;
   $('diverse').addEventListener('change', (e) => { st.diverse = e.target.checked; refresh(); say(countText()); });
   let renderedRecommendations = new Set();
@@ -849,14 +861,16 @@ async function main() {
     $('recs-title').textContent = bothFixed() ? '추천 키보 배치' : '추천 동료';
     if (!A) { cards = []; $('cards').innerHTML = '<p class="muted">메인 딜러를 먼저 고르세요.</p>'; return; }
     if (!rankReady) { cards = []; $('cards').innerHTML = '<p class="muted loading">화력 비교값을 불러오는 중…</p>'; return; }
+    $('grown-only-row').hidden = !st.grown.some(isGrown);
+    $('grown-only').checked = grownOnly();
     cards = st.diverse && !bothFixed() ? diversify(partiesFor(st.dealerId, st.mates, usableChars(), 15), 5, { except: st.mates }) : partiesFor(st.dealerId, st.mates);
     const note = bothFixed() ? `<p class="small muted">세 칸을 직접 편성해서 키보 배치만 추천해요. ${est ? '직접 계산하지 않은 배치는 추정값으로 비교해요.' : '이 배치들은 대부분 화력 비교값이 계산 안 돼서 각인·역할 판정으로 정렬해요.'}</p>`
       : st.mates.some((x) => x != null) ? '<p class="small muted">직접 넣은 동료는 고정하고 나머지 칸을 추천해요.</p>' : '';
     const isShort = cards.some((k) => k.short);
     const legend = rank.size && cards.length > 1 ? `<p class="small muted order-note">${isShort || !A.needs.length ? '' : '메인 딜러의 각인을 모두 채우는 파티만 추천해요. '}순서: ${est ? `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값(「측정」이 없으면 「추정」)` : `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값`}. 회복 수단이 있는 파티는 값에 ${HEAL_BONUS * 100}%를 더해 비교해요.${cards.some((k) => k.measured) ? ' 「화력 측정 상위」는 추천 규칙 후보에는 없지만 각인을 모두 채우고 값이 더 높은 파티예요.' : ''}${cards.some((k) => k.pending) ? ' 「미검수」는 확인 중이라 계산에서 뺀 효과 수예요.' : ''}</p>` : '';
-    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${bothFixed() ? '이 동료 둘과 가진 키보로는' : '가진 캐릭터·키보로는'} ${esc(charById.get(st.dealerId).name_ko)}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.</p>` : '';
+    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${bothFixed() ? '이 동료 둘과 가진 키보로는' : grownOnly() ? '키운 캐릭터와 가진 키보로는' : '가진 캐릭터·키보로는'} ${esc(charById.get(st.dealerId).name_ko)}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.</p>` : '';
     const failed = rankFailed ? '<p class="warn">화력 비교값을 불러오지 못해 각인·역할 판정으로만 정렬했어요. <button type="button" id="rank-retry" class="link-btn">다시 불러오기</button></p>' : '';
-    if (!cards.length) { $('cards').innerHTML = `<p class="muted">${st.skipChars.length ? '추천에 쓸 동료가 모자라요. 위의 「추천에서 뺀 것」에서 되돌려 보세요.' : '보유 캐릭터가 2명 이상 더 필요해요.'}</p>`; return; }
+    if (!cards.length) { $('cards').innerHTML = `<p class="muted">${st.skipChars.length ? '추천에 쓸 동료가 모자라요. 위의 「추천에서 뺀 것」에서 되돌려 보세요.' : grownOnly() ? '키운 동료가 모자라요. 위의 「키운 캐릭터 안에서만 추천」을 끄거나, 딜러 단계의 「표시 바꾸기」에서 더 표시해 주세요.' : '보유 캐릭터가 2명 이상 더 필요해요.'}</p>`; return; }
     const many = cards.length > 1;
     const all = (f) => many && cards.every(f);
     const shared = cards[0].checks.filter((c) => !PENDING.test(c.text) && all((k) => k.checks.some((x) => x.text === c.text))).sort(byReason);
@@ -955,15 +969,16 @@ async function main() {
 
   // 여러 파티 겹치지 않게 짜기. 같은 키보를 여러 파티에 쓸 수는 있지만 그만큼 따로 키워야 해서(2026-12-23 사용자 확인) 겹쳐 쓸지 고르게 한다.
   const multi = { dealers: null, run: 0 };
-  const multiDealers = () => dealers.filter((c) => usableChars().includes(c.id));
+  const multiPool = () => (grownOnly() ? grownChars() : usableChars());
+  const multiDealers = () => dealers.filter((c) => multiPool().includes(c.id));
   function renderMulti() {
     if (!$('multi').open) return;
     const can = multiDealers().map((c) => c.id);
     multi.dealers = (multi.dealers ?? can.filter(isGrown).slice(0, 3)).filter((id) => can.includes(id));
     $('multi-dealers').innerHTML = multiDealers().map((c) => { const on = multi.dealers.includes(c.id); return `<button type="button" class="${cls('fchip', on && 'on')}" aria-pressed="${on}" data-multi="${c.id}">${esc(c.name_ko)}</button>`; }).join('');
     $('multi-go').disabled = multi.dealers.length < 2 || !metaDone;
-    const need = multi.dealers.length * 3 - usableChars().length;
-    setText($('multi-msg'), multi.dealers.length < 2 ? '메인 딜러를 두 명 이상 고르세요' : need > 0 ? `캐릭터가 ${need}명 모자라서 다 짤 수 없어요` : '');
+    const need = multi.dealers.length * 3 - multiPool().length;
+    setText($('multi-msg'), multi.dealers.length < 2 ? '메인 딜러를 두 명 이상 고르세요' : need > 0 ? `${grownOnly() ? '키운 ' : ''}캐릭터가 ${need}명 모자라서 다 짤 수 없어요` : grownOnly() ? '키운 캐릭터 안에서만 짜요' : '');
     if (need > 0) $('multi-go').disabled = true;
   }
   const clearMulti = () => { multi.run++; $('multi-body').innerHTML = ''; renderMulti(); };
@@ -981,7 +996,7 @@ async function main() {
     $('multi-body').innerHTML = '';
     setText($('multi-msg'), '짜는 중');
     await Promise.all(multi.dealers.map(loadDealer));
-    const work = splitParties(data, { dealers: multi.dealers, chars: usableChars(), kibos: usableKibo(), shareKibo: share,
+    const work = splitParties(data, { dealers: multi.dealers, chars: multiPool(), kibos: usableKibo(), shareKibo: share,
       find: (d, c, k) => partiesFor(d, [null, null], c, 5, k)[0] ?? null, value: (card) => partyValue(card.slots, rank, est) });
     for (;;) {
       await new Promise((r) => { setTimeout(r); });
@@ -1108,7 +1123,7 @@ async function main() {
     renderFilters(); renderPicker(); renderConst(); renderAnalysis(); renderSkips(); renderCards();
     if (st.party && A) cur = evaluateParty(data, st.party, A, { rules: data.rules, purpose: st.purpose });
     renderTeam(); renderStage();
-    $('owned-note').hidden = st.noteOff || st.ownedChars.length < charById.size || st.ownedKibo.length < kiboById.size;
+    $('owned-note').hidden = st.noteOff || grownOnly() || st.ownedChars.length < charById.size || st.ownedKibo.length < kiboById.size;
     $('undo').hidden = true;
   });
   // 딜러의 순위 도착: 추천 카드를 그린다. 장비 단계면 비교 줄과 열린 근거만 다시 그린다.
@@ -1397,14 +1412,14 @@ async function main() {
     const changed = flt[f] !== v;
     flt[f] = v; renderBoard();
     focusChip(`.board-filters [data-f="${f}"][data-v="${CSS.escape(v)}"]`, changed);
-    say(`딜러 ${boardShown().length}명`);
+    say(`${ui.mark ? '캐릭터' : '딜러'} ${boardShown().length}명`);
   });
   $('board-tiles').addEventListener('click', (e) => {
     const b = e.target.closest('[data-dealer]');
     if (!b || b.getAttribute('aria-disabled') === 'true') return;
     const id = +b.dataset.dealer;
     if (ui.mark) {
-      st.grown = st.grown.includes(id) ? st.grown.filter((x) => x !== id) : [...st.grown, id];
+      setGrown([id], !isGrown(id));
       persist(); keepFocus(renderBoard); renderBar();
       selectionFeedback(`#board-tiles [data-dealer="${id}"]`);
       return;
@@ -1417,18 +1432,33 @@ async function main() {
     $('team-title').focus();
     say(`${charById.get(id).name_ko} 선택, ${countText()}`);
   });
+  // 미보유 캐릭터를 키웠다고 표시하면 보유에도 넣는다.
+  const setGrown = (ids, on) => {
+    st.grown = on ? [...new Set([...st.grown, ...ids])] : st.grown.filter((x) => !ids.includes(x));
+    if (on) st.ownedChars = [...new Set([...st.ownedChars, ...ids])];
+    st.grownOnly = st.grown.some(isGrown);
+  };
   const toggleMark = () => {
     ui.mark = !ui.mark;
-    renderBoard(); renderBar();
+    if (ui.mark) { flt.bel = 'all'; flt.bcls = 'all'; } // 가려진 캐릭터를 빠뜨리지 않게 전체로 시작한다
+    refresh(); clearMulti();
     say(ui.mark ? '키운 캐릭터 표시 중. 타일을 누르면 표시가 바뀌어요.' : `키운 캐릭터 ${st.grown.filter(isGrown).length}명을 저장했어요.`);
   };
   $('grown').addEventListener('click', (e) => {
     if (e.target.closest('#mark-grown')) { toggleMark(); return; }
+    const all = e.target.closest('[data-mark-all]')?.dataset.markAll;
+    if (all) {
+      setGrown(all === '1' ? boardShown().map((c) => c.id) : [...st.grown], all === '1');
+      persist(); renderBoard(); renderBar();
+      document.querySelector(`[data-mark-all="${all}"]`).focus();
+      say(`키운 캐릭터 ${st.grown.filter(isGrown).length}명 표시`);
+      return;
+    }
     const b = e.target.closest('[data-grown]');
     if (!b || !confirmPartyRelease()) return;
     const id = +b.dataset.grown;
     // 보여 준 파티가 추천 1위로 그대로 나오게, 직접 넣은 동료와 정한 파티는 비운다
-    st.dealerId = id; st.mates = [null, null]; st.party = null;
+    st.dealerId = id; st.mates = [null, null]; st.party = null; st.grownOnly = true;
     ui.board = false; ui.pick = 0;
     endTabEdit();
     refresh();

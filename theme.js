@@ -3,6 +3,7 @@
   const system = matchMedia('(prefers-color-scheme: dark)');
   const root = document.documentElement;
   const meta = document.querySelector('meta[name="theme-color"]');
+  const scheme = document.querySelector('meta[name="color-scheme"]');
   // 주소창 색 = 상단 막대 색(라이트 DAK.GG 기반, 다크 OP.GG 기반). style.css의 --chrome과 같은 값입니다.
   const chrome = { light: '#161618', dark: '#2f61c9' };
   let preference = 'system';
@@ -16,6 +17,9 @@
     const theme = preference === 'system' ? (system.matches ? 'dark' : 'light') : preference;
     root.dataset.theme = theme;
     meta.content = chrome[theme];
+    // 라이트를 직접 골랐으면 휴대폰 브라우저의 강제 다크가 색을 바꾸지 않게 알립니다.
+    scheme.content = { system: 'light dark', light: 'only light', dark: 'dark' }[preference];
+    root.toggleAttribute('data-only-light', preference === 'light');
   }
 
   document.addEventListener('error', (event) => {

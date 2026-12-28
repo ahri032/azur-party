@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#161618">
+  <meta name="color-scheme" content="light dark">
   <script src="theme.js"></script>
   <title>파티 빌더 · 아주프 파티 도우미</title>
   <meta name="description" content="아주르 프로밀리아 파티 빌더. 메인 딜러를 고르면 각인을 채우는 동료·키보와 장비를 근거와 함께 추천합니다.">
@@ -159,6 +160,7 @@
           <p id="base-bar" class="note-bar" hidden></p>
           <div id="skips" class="skips" hidden></div>
           <p id="undo" class="note-bar" hidden><span><span id="undo-msg"></span> <button id="undo-btn" type="button" class="link-btn">되돌리기</button></span></p>
+          <label id="grown-only-row" class="check-row" hidden><input id="grown-only" type="checkbox"> 키운 캐릭터 안에서만 추천</label>
           <label id="diverse-row" class="check-row"><input id="diverse" type="checkbox"> 동료를 다양하게 보기 <span class="small muted">같은 동료는 두 파티까지만</span></label>
           <div id="cards" class="cards"><p class="muted loading">불러오는 중…</p></div>
           <details id="recruit" class="fold recruit" hidden>
