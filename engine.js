@@ -155,7 +155,7 @@ function ownerInfo(data, analysis, kind, id, isDealer) {
     }
   }
   // 회복 역할은 아군에게 닿는 회복만(키보 자기 회복·장착 캐릭터만 회복은 제외).
-  info = { buffs, brk: effs.find((e) => e.effect === 'break'), heal: effs.find((e) => e.effect === 'heal' && e.target !== 'self' && e.target !== 'equipped') };
+  info = { buffs, brk: kind === 'character' ? effs.find((e) => e.effect === 'break') : undefined, heal: effs.find((e) => e.effect === 'heal' && e.target !== 'self' && e.target !== 'equipped') };
   cache.set(id, info);
   return info;
 }
@@ -351,7 +351,8 @@ function kiboCandidates(data, owned, analysis, role, top, healTop = 1, est = nul
     }
     const info = ownerInfo(data, analysis, 'kibo', id, role === 'dealer');
     const dmg = indexOf(data).kibo.get(id)?.special_pct ?? 0;
-    return { id, marks, disorder, dmg, buff: info.buffs.length, heal: Number(!!info.heal), break: Number(!!info.brk) };
+    // 키보의 파괴 효과는 키보 후보를 고를 때만 쓴다.
+    return { id, marks, disorder, dmg, buff: info.buffs.length, heal: Number(!!info.heal), break: Number(effs.some((e) => e.effect === 'break')) };
   });
   // 동점이면 버프 수 → 특수기 계수(예: 윈드킹 > 윈링) → id
   const topBy = (value, limit = top) => score.filter((x) => value(x) > 0)
@@ -420,7 +421,8 @@ export function recommend(data, { dealerId, ownedChars, ownedKibo, purpose = 'bo
         const slots = [{ charId: dealerId, kiboId: k1 }, { charId: m2, kiboId: k2 }, { charId: m3, kiboId: k3 }];
         const worst = worstOf(slots);
         if (strict ? worst < 1 : best && !collect && worst < best.worst) continue; // 각인이 모자란 배치는 자르기·비교 전에 뺀다
-        if (strict && top != null && !collect && (purpose !== 'boss' || best.hasBreak)) { // 회복 가산을 받아도 지금 최고를 못 이기는 조합은 건너뛴다
+        // 캐릭터 셋이 같아 파괴 판정도 같다. 회복 가산을 받아도 지금 최고를 못 이기면 건너뛴다.
+        if (strict && top != null && !collect) {
           const v = partyValue(slots, dps, est);
           if (v == null || healScore(v, true) < top) continue;
         }

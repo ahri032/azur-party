@@ -4,6 +4,7 @@ import { recommendGear, incompleteSets, itemElement } from './gear.js';
 import { tip, tipBadge, t, nameScore } from './shell.js';
 
 const KEY = 'ap-builder-v1';
+const UNRELEASED = new Set([101006]); // 출시되면 목록에서 지운다.
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; } };
 const save = (s) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* 저장이 막혀도 화면은 동작 */ } };
 const $ = (id) => document.getElementById(id);
@@ -72,6 +73,7 @@ async function main() {
   const r = await fetch('data.json');
   if (!r.ok) throw new Error(`data.json HTTP ${r.status}`);
   const raw = await r.json();
+  raw.characters = raw.characters.filter((c) => !UNRELEASED.has(c.id));
   let data = raw; // 조율 단계를 바꾸면 { ...raw, constellation }로 새 객체(engine 색인이 객체마다 캐시됨)
   const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
   // 순위(tools/build-site-rank.mjs): meta.json(가정·계산 예시 목록)과 필요한 딜러의 값만 받는다. 없거나 깨져도 추천은 각인·역할 판정으로 동작한다.
@@ -899,7 +901,7 @@ async function main() {
       : st.mates.some((x) => x != null) ? '<p class="small muted">직접 넣은 동료는 고정하고 나머지 칸을 추천해요.</p>' : '';
     const isShort = cards.some((k) => k.short);
     const legend = rank.size && cards.length > 1 ? `<p class="small muted order-note">「상세 보기」를 눌러 파티를 정하면 장비 추천으로 넘어가요. ${tip(`${isShort || !A.needs.length ? '' : '메인 딜러의 각인을 모두 채우는 파티만 추천해요. '}순서: ${est ? `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값(「측정」이 없으면 「추정」)` : `${isShort ? '각인 충족률 → ' : ''}${st.purpose === 'boss' ? '파괴 역할 → ' : ''}화력 비교값`}. 회복 수단이 있는 파티는 값에 ${HEAL_BONUS * 100}%를 더해 비교해요.${cards.some((k) => k.measured) ? ' 「화력 측정 상위」는 추천 규칙 후보에는 없지만 각인을 모두 채우고 값이 더 높은 파티예요.' : ''}${cards.some((k) => k.pending) ? ' 「미검수」는 확인 중이라 계산에서 뺀 효과 수예요.' : ''}`, '추천 순서')}</p>` : '';
-    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${tip(`${bothFixed() ? '이 동료 둘과 지금 고른 키보로는' : grownOnly() ? '키운 캐릭터와 지금 고른 키보로는' : '가진 캐릭터와 지금 고른 키보로는'} ${charById.get(st.dealerId).name_ko}의 각인을 모두 채울 수 없어서, 가장 많이 채우는 파티부터 보여 줘요.`)}</p>` : '';
+    const shortNote = isShort ? `<p class="warn short-note"><strong>각인이 부족한 파티예요.</strong> ${tip(`${bothFixed() ? '이 동료 둘과 지금 고른 키보로는' : grownOnly() ? '키운 캐릭터와 지금 고른 키보로는' : '가진 캐릭터와 지금 고른 키보로는'} ${charById.get(st.dealerId).name_ko}의 각인을 모두 채우는 파티를 찾지 못했어요. 가장 많이 채우는 파티부터 보여 줘요.`)}</p>` : '';
     const failed = rankFailed ? '<p class="warn">화력 비교값을 불러오지 못해 각인·역할 판정으로만 정렬했어요. <button type="button" id="rank-retry" class="link-btn">다시 불러오기</button></p>' : '';
     if (!cards.length) { $('cards').innerHTML = `<p class="muted">${st.skipChars.length ? '추천에 쓸 동료가 모자라요. 위의 「추천에서 뺀 것」에서 되돌려 보세요.' : grownOnly() ? '키운 동료가 모자라요. 위의 「키운 캐릭터 안에서만 추천」을 끄거나, 딜러 단계의 「표시 바꾸기」에서 더 표시해 주세요.' : '보유 캐릭터가 2명 이상 더 필요해요.'}</p>`; return; }
     const many = cards.length > 1;
